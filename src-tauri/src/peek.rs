@@ -7,16 +7,37 @@ pub struct PeekQueue {
 }
 
 impl PeekQueue {
-    pub fn push(&mut self, _r: PeekReason) {
-        unimplemented!()
+    pub fn push(&mut self, r: PeekReason) {
+        let k = key(&r);
+        self.items.retain(|x| key(x) != k);
+        self.items.push(r);
     }
 
+    /// Next request to show, oldest first. Nothing while fullscreen; stale requests are dropped.
     pub fn pop_ready(
         &mut self,
-        _fullscreen: bool,
-        _still_valid: impl Fn(&PeekReason) -> bool,
+        fullscreen: bool,
+        still_valid: impl Fn(&PeekReason) -> bool,
     ) -> Option<PeekReason> {
-        unimplemented!()
+        if fullscreen {
+            return None;
+        }
+        while !self.items.is_empty() {
+            let r = self.items.remove(0);
+            if still_valid(&r) {
+                return Some(r);
+            }
+        }
+        None
+    }
+}
+
+/// Session requests are keyed by session id, the rest by kind.
+fn key(r: &PeekReason) -> &str {
+    match r {
+        PeekReason::SessionDone(id) | PeekReason::SessionPermission(id) => id,
+        PeekReason::Limit => "\0limit",
+        PeekReason::Track => "\0track",
     }
 }
 

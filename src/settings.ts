@@ -7,6 +7,7 @@ interface Config {
   limit_threshold: number;
   peek_seconds: number;
   show_over: string[];
+  hide_in_fullscreen: boolean;
 }
 
 const form = document.getElementById("form") as HTMLFormElement;
@@ -25,6 +26,7 @@ async function load() {
   field("limit_threshold").value = String(c.limit_threshold);
   field("peek_seconds").value = String(c.peek_seconds);
   field("show_over").value = c.show_over.join(", ");
+  field("hide_in_fullscreen").checked = c.hide_in_fullscreen;
   field("port").value = String(c.port);
   field("autostart").checked = await invoke<boolean>("get_autostart");
 }
@@ -38,6 +40,7 @@ form.addEventListener("submit", async (e) => {
     peek_seconds: Number(field("peek_seconds").value),
     show_over: field("show_over").value.split(",").map((s) => s.trim()).filter(Boolean),
     port: Number(field("port").value),
+    hide_in_fullscreen: field("hide_in_fullscreen").checked,
   };
   say("Сохраняю…");
   try {

@@ -279,11 +279,16 @@ fn spawn_window_loop(app: AppHandle, win: WebviewWindow) {
             }
 
             if tick % 20 == 0 {
-                let fs = winapi::should_hide(
-                    winapi::is_fullscreen_foreground(),
-                    winapi::foreground_exe().as_deref(),
-                    &sh.cfg.lock().unwrap().show_over,
-                );
+                let (hide_fs, show_over) = {
+                    let c = sh.cfg.lock().unwrap();
+                    (c.hide_in_fullscreen, c.show_over.clone())
+                };
+                let fs = hide_fs
+                    && winapi::should_hide(
+                        winapi::is_fullscreen_foreground(),
+                        winapi::foreground_exe().as_deref(),
+                        &show_over,
+                    );
                 if fs != fullscreen {
                     fullscreen = fs;
                     if let Ok(h) = win.hwnd() {
@@ -389,8 +394,8 @@ pub fn run() {
         })
         .on_window_event(|w, e| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = e {
+                api.prevent_close();
                 if w.label() == "settings" {
-                    api.prevent_close();
                     let _ = w.hide();
                 }
             }

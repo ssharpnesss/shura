@@ -10,6 +10,7 @@ pub struct Config {
     pub limit_threshold: f64,
     pub peek_seconds: u64,
     pub show_over: Vec<String>,
+    pub hide_in_fullscreen: bool,
 }
 
 impl Default for Config {
@@ -21,6 +22,7 @@ impl Default for Config {
             limit_threshold: 80.0,
             peek_seconds: 4,
             show_over: ["Code.exe", "Cursor.exe", "WindowsTerminal.exe"].map(String::from).to_vec(),
+            hide_in_fullscreen: true,
         }
     }
 }
@@ -118,7 +120,16 @@ mod tests {
         assert_eq!(c.limit_threshold, 80.0);
         assert_eq!(c.peek_seconds, 4);
         assert!(c.show_over.contains(&"Code.exe".to_string()));
+        assert!(c.hide_in_fullscreen);
         assert!(p.exists());
+    }
+
+    #[test]
+    fn old_config_keeps_hiding_on() {
+        let p = tmp("old");
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(&p, r#"{"city":"Kazan","show_over":[]}"#).unwrap();
+        assert!(load_or_create(&p).hide_in_fullscreen);
     }
 
     #[test]

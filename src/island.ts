@@ -6,6 +6,7 @@ import { github } from "./cards/github";
 import { weather } from "./cards/weather";
 import { esc } from "./cards/util";
 import { Live, liveSession } from "./live";
+import { renderHalftone } from "./cards/halftone";
 
 export const CARDS: CardId[] = ["sessions", "limits", "music", "github", "weather"];
 const RENDER: Record<CardId, (s: State) => string> = { sessions, limits, music, github, weather };
@@ -121,6 +122,10 @@ export class Island {
       (c) => `<button data-card="${c}" class="${c === this.card ? "on" : ""}" aria-label="${NAMES[c]}"></button>`,
     ).join("");
     this.root.dataset.tone = tone(s);
+    this.root.dataset.card = this.card;
+    const canvas = this.root.querySelector<HTMLCanvasElement>(".halftone");
+    if (canvas) renderHalftone(canvas, Number(canvas.dataset.code));
+    artColor(s.media.art).then((c) => this.root.style.setProperty("--art", c ?? "#ff5f8f"));
     const ls = liveSession(s.sessions);
     if (ls) this.live.update(ls);
     if (!!ls !== this.isLive) {
@@ -141,6 +146,41 @@ function compact(s: State): string {
   const p = s.limits?.five_hour?.used_percentage;
   const right = p == null ? "" : `<span class="mini-pct">${Math.round(p)}%</span>`;
   return `<span class="side">${left}</span>${waiting ? `<i class="ping" title="${esc("Claude ждёт")}"></i>` : ""}<span class="side">${right}</span>`;
+}
+
+let artCache: [string, string | null] = ["", null];
+
+/** Average colour of the cover, brightened so it reads as a glow. */
+async function artColor(art: string | null): Promise<string | null> {
+  if (!art) return null;
+  if (artCache[0] === art) return artCache[1];
+  const img = new Image();
+  img.src = art;
+  try {
+    await img.decode();
+  } catch {
+    return null;
+  }
+  const c = document.createElement("canvas");
+  c.width = c.height = 16;
+  const g = c.getContext("2d")!;
+  g.drawImage(img, 0, 0, 16, 16);
+  const d = g.getImageData(0, 0, 16, 16).data;
+  let [r, gr, b, n] = [0, 0, 0, 0];
+  for (let i = 0; i < d.length; i += 4) {
+    // Skip near-black and near-white pixels: they wash the colour out.
+    const max = Math.max(d[i], d[i + 1], d[i + 2]);
+    const min = Math.min(d[i], d[i + 1], d[i + 2]);
+    if (max < 40 || min > 225) continue;
+    const w = max - min + 1; // favour saturated pixels
+    r += d[i] * w;
+    gr += d[i + 1] * w;
+    b += d[i + 2] * w;
+    n += w;
+  }
+  const color = n ? `hsl(from rgb(${r / n} ${gr / n} ${b / n}) h calc(s * 1.2) max(l, 55))` : null;
+  artCache = [art, color];
+  return color;
 }
 
 /** Glow colour: amber when something needs attention. */

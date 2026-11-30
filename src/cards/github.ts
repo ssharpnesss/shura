@@ -25,8 +25,11 @@ export function github(s: State): string {
     .join("");
   return `
     <div class="gh-head">
-      <span class="title">Контрибуции</span>
-      <span class="muted">${c.total} за год</span>
+      <span class="gh-user">
+        ${c.avatar_url ? `<img class="avatar" src="${esc(c.avatar_url)}" alt="">` : ""}
+        <span class="title">${esc(c.login)}</span>
+      </span>
+      <span class="muted">${c.total} контрибуций за год</span>
     </div>
     <div class="months" style="--n:${weeks.length}">${months}</div>
     <div class="heat" style="--n:${weeks.length}">${cells}</div>

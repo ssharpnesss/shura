@@ -19,13 +19,15 @@ if (import.meta.env.DEV) {
   (window as any).__fake = () => {
     const t = Math.floor(Date.now() / 1000);
     island.setState({
-      weather: { value: { temp: -5.9, code: 3, min: -6.2, max: -3.1 }, error: null },
+      weather: { value: { temp: -5.9, code: 3, min: -6.2, max: -3.1, hourly: [{ time: "22:00", temp: -5.9, code: 3 }, { time: "23:00", temp: -6, code: 3 }, { time: "00:00", temp: -6.2, code: 71 }, { time: "01:00", temp: -6.4, code: 71 }] }, error: null },
       github: {
         value: {
           total: 333,
           weeks: Array.from({ length: 53 }, (_, i) => Array.from({ length: 7 }, (_, j) => ((i * 7 + j) * 37) % 11 > 6 ? ((i + j) % 4) + 1 : 0)),
           current_streak: 6,
           longest_streak: 11,
+          login: "ssharpnesss",
+          avatar_url: "",
         },
         error: null,
       },

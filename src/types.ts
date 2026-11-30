@@ -8,6 +8,7 @@ export interface Weather {
   code: number;
   min: number;
   max: number;
+  hourly: { time: string; temp: number; code: number }[];
 }
 
 export interface Calendar {
@@ -15,6 +16,8 @@ export interface Calendar {
   weeks: number[][];
   current_streak: number;
   longest_streak: number;
+  login: string;
+  avatar_url: string;
 }
 
 export interface Media {

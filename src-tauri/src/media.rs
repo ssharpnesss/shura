@@ -30,7 +30,6 @@ use windows::Media::Control::{
 use windows::Storage::Streams::{DataReader, IRandomAccessStreamReference};
 
 fn read_art(r: &IRandomAccessStreamReference) -> windows::core::Result<String> {
-    use base64::Engine;
     let stream = r.OpenReadAsync()?.join()?;
     let size = stream.Size()? as u32;
     let reader = DataReader::CreateDataReader(&stream)?;
@@ -38,8 +37,13 @@ fn read_art(r: &IRandomAccessStreamReference) -> windows::core::Result<String> {
     let mut buf = vec![0u8; size as usize];
     reader.ReadBytes(&mut buf)?;
     let mime = stream.ContentType().map(|s| s.to_string()).unwrap_or_default();
-    let mime = if mime.is_empty() { "image/png".into() } else { mime };
-    Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(buf)))
+    Ok(data_url(&mime, &buf))
+}
+
+pub fn data_url(mime: &str, bytes: &[u8]) -> String {
+    use base64::Engine;
+    let mime = mime.split(',').next().map(str::trim).filter(|m| !m.is_empty()).unwrap_or("image/png");
+    format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes))
 }
 
 fn read_state(s: &Session, with_art: bool) -> windows::core::Result<MediaState> {
@@ -141,6 +145,13 @@ mod tests {
     fn new_track_is_a_change() {
         let last = ("Song".to_string(), "Band".to_string());
         assert!(track_changed(&last, &m("Other", "Band")));
+    }
+
+    #[test]
+    fn data_url_uses_first_mime() {
+        // Telegram Desktop reports a list of types.
+        assert_eq!(data_url("image/jpeg,image/jpe,image/jpg", b"hi"), "data:image/jpeg;base64,aGk=");
+        assert_eq!(data_url("", b"hi"), "data:image/png;base64,aGk=");
     }
 
     #[test]

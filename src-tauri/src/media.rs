@@ -1,0 +1,149 @@
+use serde::Serialize;
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct MediaState {
+    pub title: String,
+    pub artist: String,
+    pub playing: bool,
+    /// Cover as a data URL.
+    pub art: Option<String>,
+}
+
+impl MediaState {
+    pub fn empty() -> Self {
+        Self::default()
+    }
+}
+
+/// A new, non-empty track that differs from the last non-empty one.
+pub fn track_changed(last: &(String, String), new: &MediaState) -> bool {
+    !new.title.is_empty() && (last.0 != new.title || last.1 != new.artist)
+}
+
+use std::sync::mpsc::{channel, Sender};
+use windows::Foundation::TypedEventHandler;
+use windows::Media::Control::{
+    GlobalSystemMediaTransportControlsSession as Session,
+    GlobalSystemMediaTransportControlsSessionManager as Manager,
+    GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
+};
+use windows::Storage::Streams::{DataReader, IRandomAccessStreamReference};
+
+fn read_art(r: &IRandomAccessStreamReference) -> windows::core::Result<String> {
+    use base64::Engine;
+    let stream = r.OpenReadAsync()?.join()?;
+    let size = stream.Size()? as u32;
+    let reader = DataReader::CreateDataReader(&stream)?;
+    reader.LoadAsync(size)?.join()?;
+    let mut buf = vec![0u8; size as usize];
+    reader.ReadBytes(&mut buf)?;
+    let mime = stream.ContentType().map(|s| s.to_string()).unwrap_or_default();
+    let mime = if mime.is_empty() { "image/png".into() } else { mime };
+    Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(buf)))
+}
+
+fn read_state(s: &Session, with_art: bool) -> windows::core::Result<MediaState> {
+    let p = s.TryGetMediaPropertiesAsync()?.join()?;
+    let playing = s.GetPlaybackInfo()?.PlaybackStatus()? == Status::Playing;
+    let art = if with_art { p.Thumbnail().ok().and_then(|t| read_art(&t).ok()) } else { None };
+    Ok(MediaState { title: p.Title()?.to_string(), artist: p.Artist()?.to_string(), playing, art })
+}
+
+fn manager() -> windows::core::Result<Manager> {
+    Manager::RequestAsync()?.join()
+}
+
+/// Watches the current media session on a background thread. `on_change(state, track_changed)`.
+pub fn spawn(on_change: impl Fn(MediaState, bool) + Send + 'static) {
+    std::thread::spawn(move || {
+        let Ok(mgr) = manager() else { return };
+        let (tx, rx) = channel::<()>();
+        let poke = |tx: &Sender<()>| {
+            let tx = tx.clone();
+            move || {
+                let _ = tx.send(());
+                Ok(())
+            }
+        };
+        let f = poke(&tx);
+        let _ = mgr.CurrentSessionChanged(&TypedEventHandler::new(move |_, _| f()));
+        let _ = tx.send(());
+
+        let mut watched: Option<Session> = None;
+        let mut last = (String::new(), String::new());
+        let mut last_art: Option<String> = None;
+        while rx.recv().is_ok() {
+            let cur = mgr.GetCurrentSession().ok();
+            if cur != watched {
+                if let Some(s) = &cur {
+                    let f = poke(&tx);
+                    let _ = s.MediaPropertiesChanged(&TypedEventHandler::new(move |_, _| f()));
+                    let f = poke(&tx);
+                    let _ = s.PlaybackInfoChanged(&TypedEventHandler::new(move |_, _| f()));
+                }
+                watched = cur.clone();
+            }
+            let Some(s) = &cur else {
+                on_change(MediaState::empty(), false);
+                continue;
+            };
+            let Ok(mut st) = read_state(s, false) else { continue };
+            let changed = track_changed(&last, &st);
+            if changed || last_art.is_none() {
+                last_art = read_state(s, true).ok().and_then(|x| x.art);
+            }
+            st.art = last_art.clone();
+            if !st.title.is_empty() {
+                last = (st.title.clone(), st.artist.clone());
+            }
+            on_change(st, changed);
+        }
+    });
+}
+
+/// `toggle`, `next` or `prev` on the current session.
+pub fn control(cmd: &str) {
+    let Ok(s) = manager().and_then(|m| m.GetCurrentSession()) else { return };
+    let r = match cmd {
+        "toggle" => s.TryTogglePlayPauseAsync(),
+        "next" => s.TrySkipNextAsync(),
+        "prev" => s.TrySkipPreviousAsync(),
+        _ => return,
+    };
+    if let Ok(op) = r {
+        let _ = op.join();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn m(t: &str, a: &str) -> MediaState {
+        MediaState { title: t.into(), artist: a.into(), ..Default::default() }
+    }
+
+    #[test]
+    fn empty_is_blank() {
+        let e = MediaState::empty();
+        assert!(e.title.is_empty() && !e.playing && e.art.is_none());
+    }
+
+    #[test]
+    fn same_track_is_not_a_change() {
+        let last = ("Song".to_string(), "Band".to_string());
+        assert!(!track_changed(&last, &m("Song", "Band")));
+    }
+
+    #[test]
+    fn new_track_is_a_change() {
+        let last = ("Song".to_string(), "Band".to_string());
+        assert!(track_changed(&last, &m("Other", "Band")));
+    }
+
+    #[test]
+    fn stopping_is_not_a_change() {
+        let last = ("Song".to_string(), "Band".to_string());
+        assert!(!track_changed(&last, &MediaState::empty()));
+    }
+}

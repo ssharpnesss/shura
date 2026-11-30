@@ -1,6 +1,7 @@
 pub mod claude;
 pub mod config;
 pub mod github;
+pub mod media;
 pub mod peek;
 pub mod server;
 pub mod weather;

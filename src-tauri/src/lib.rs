@@ -5,6 +5,7 @@ pub mod media;
 pub mod peek;
 pub mod server;
 pub mod weather;
+pub mod winapi;
 
 use tauri::{Manager, PhysicalPosition};
 

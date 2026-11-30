@@ -130,6 +130,92 @@ button {
   animation: ping 1.6s ease-in-out infinite;
 }
 
+/* Live activity (Claude Code is working) */
+#island.is-live {
+  border-radius: 0 0 22px 22px;
+}
+
+#island.is-live .compact {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.live {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+
+#island.is-live .live {
+  opacity: 1;
+  transition: opacity 220ms ease 120ms;
+}
+
+.live-in {
+  width: max-content;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+
+.live-last {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  min-height: 16px;
+}
+
+.live-last .m {
+  margin-left: 8px;
+  color: #b4b4ba;
+}
+
+.live-now {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.live-last,
+.act {
+  transition:
+    opacity 140ms ease,
+    filter 140ms ease;
+}
+
+.live-last.out,
+.act.out {
+  opacity: 0;
+  filter: blur(4px);
+}
+
+.px {
+  display: grid;
+  grid-template-columns: repeat(3, 4px);
+  gap: 1px;
+  filter: drop-shadow(0 0 3px var(--px)) drop-shadow(0 0 6px color-mix(in srgb, var(--px) 60%, transparent));
+}
+
+.px i {
+  width: 4px;
+  height: 4px;
+  border-radius: 1px;
+  background: var(--px);
+  opacity: 0.12;
+  transition: opacity 120ms ease;
+}
+
+.px i.on {
+  opacity: 1;
+}
+
 /* Expanded content */
 .full {
   position: absolute;

@@ -94,9 +94,19 @@ pub fn spawn(on_change: impl Fn(MediaState, bool) + Send + 'static) {
             };
             let Ok(mut st) = read_state(s, false) else { continue };
             let changed = track_changed(&last, &st);
-            // Players often publish the cover a moment after the title.
+            // Players (browsers especially) publish the cover a moment after the title,
+            // so the first read can return the previous cover. Read again a bit later.
             if props || changed {
                 last_art = read_state(s, true).ok().and_then(|x| x.art);
+            }
+            if changed {
+                let tx = tx.clone();
+                std::thread::spawn(move || {
+                    for ms in [1500, 2500] {
+                        std::thread::sleep(std::time::Duration::from_millis(ms));
+                        let _ = tx.send(true);
+                    }
+                });
             }
             st.art = last_art.clone();
             if !st.title.is_empty() {

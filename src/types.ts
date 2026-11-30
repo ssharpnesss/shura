@@ -36,12 +36,17 @@ export interface Limits {
 
 export type SessionStatus = "Working" | "WaitingUser" | "WaitingPermission";
 
+export type ActKind = "Thinking" | "Reading" | "Editing" | "Running" | "Other";
+
 export interface Session {
   id: string;
   cwd: string;
   status: SessionStatus;
   started: number;
   last_event: number;
+  kind: ActKind;
+  action: string;
+  last: { text: string; meta: string | null } | null;
 }
 
 export interface State {

@@ -5,6 +5,7 @@ import { music } from "./cards/music";
 import { github } from "./cards/github";
 import { weather } from "./cards/weather";
 import { esc } from "./cards/util";
+import { Live, liveSession } from "./live";
 
 export const CARDS: CardId[] = ["sessions", "limits", "music", "github", "weather"];
 const RENDER: Record<CardId, (s: State) => string> = { sessions, limits, music, github, weather };
@@ -18,6 +19,8 @@ const NAMES: Record<CardId, string> = {
 
 const COLLAPSED = { w: 200, h: 34 };
 const EXPANDED = { w: 520, h: 188 };
+const LIVE_H = 54;
+const LIVE_PAD = 44;
 const HOVER_DELAY = 300;
 
 export type Rect = { x: number; y: number; w: number; h: number };
@@ -29,6 +32,8 @@ export class Island {
   private hoverTimer = 0;
   private peekTimer = 0;
   private state: State | null = null;
+  private live: Live;
+  private isLive = false;
 
   constructor(
     private root: HTMLElement,
@@ -36,6 +41,8 @@ export class Island {
     private onMedia: (cmd: string) => void,
   ) {
     root.innerHTML = `<div class="compact"></div><div class="full"><div class="card"></div><div class="dots"></div></div>`;
+    this.live = new Live(() => this.layout());
+    root.prepend(this.live.el);
     root.addEventListener("wheel", (e) => this.step(e.deltaY > 0 ? 1 : -1), { passive: true });
     root.addEventListener("click", (e) => {
       const t = e.target as HTMLElement;
@@ -88,8 +95,16 @@ export class Island {
   }
 
   private layout() {
-    const size = this.expanded ? EXPANDED : COLLAPSED;
+    const live = this.isLive && !this.expanded;
+    const size = this.expanded
+      ? EXPANDED
+      : live
+        ? { w: Math.min(EXPANDED.w, Math.max(COLLAPSED.w, Math.ceil(this.live.width()) + LIVE_PAD)), h: LIVE_H }
+        : COLLAPSED;
     this.root.classList.toggle("open", this.expanded);
+    this.root.classList.toggle("is-live", live);
+    if (live) this.live.start();
+    else this.live.stop();
     this.root.style.width = `${size.w}px`;
     this.root.style.height = `${size.h}px`;
     // Report the target box right away so clicks land while the morph runs.
@@ -106,6 +121,12 @@ export class Island {
       (c) => `<button data-card="${c}" class="${c === this.card ? "on" : ""}" aria-label="${NAMES[c]}"></button>`,
     ).join("");
     this.root.dataset.tone = tone(s);
+    const ls = liveSession(s.sessions);
+    if (ls) this.live.update(ls);
+    if (!!ls !== this.isLive) {
+      this.isLive = !!ls;
+      this.layout();
+    }
   }
 }
 

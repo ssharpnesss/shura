@@ -91,9 +91,10 @@ pub fn merge_settings(existing: Value, exe: &str) -> Value {
     v
 }
 
-const HOOK_EVENTS: [(&str, Option<&str>); 5] = [
+const HOOK_EVENTS: [(&str, Option<&str>); 6] = [
     ("UserPromptSubmit", None),
     ("Stop", None),
+    ("PreToolUse", None),
     ("PostToolUse", None),
     ("SessionEnd", None),
     ("Notification", Some("permission_prompt")),
@@ -141,7 +142,7 @@ mod tests {
         let v = merge_settings(json!({}), EXE);
         assert_eq!(v["statusLine"]["type"], "command");
         assert_eq!(v["statusLine"]["command"], format!("\"{EXE}\" statusline"));
-        for e in ["UserPromptSubmit", "Stop", "PostToolUse", "SessionEnd", "Notification"] {
+        for e in ["UserPromptSubmit", "Stop", "PreToolUse", "PostToolUse", "SessionEnd", "Notification"] {
             assert_eq!(hook_cmds(&v, e), vec![format!("\"{EXE}\" hook")], "{e}");
         }
         assert_eq!(v["hooks"]["Notification"][0]["matcher"], "permission_prompt");

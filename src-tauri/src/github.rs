@@ -8,6 +8,8 @@ pub struct Calendar {
     pub weeks: Vec<Vec<u8>>,
     pub current_streak: u32,
     pub longest_streak: u32,
+    pub login: String,
+    pub avatar_url: String,
 }
 
 pub const GH_MISSING: &str = "gh не найден или не залогинен";
@@ -63,10 +65,12 @@ pub fn parse(json: &str, today: &str) -> Option<Calendar> {
         weeks,
         current_streak,
         longest_streak,
+        login: owner["login"].as_str().unwrap_or_default().to_string(),
+        avatar_url: owner["avatarUrl"].as_str().unwrap_or_default().to_string(),
     })
 }
 
-const CAL: &str = "contributionsCollection{contributionCalendar{totalContributions weeks{contributionDays{date contributionCount contributionLevel}}}}";
+const CAL: &str = "login avatarUrl(size:64) contributionsCollection{contributionCalendar{totalContributions weeks{contributionDays{date contributionCount contributionLevel}}}}";
 
 /// `token` returns a GitHub token or None when `gh` is missing / logged out.
 pub fn fetch_with(
@@ -155,6 +159,14 @@ mod tests {
     }
 
     #[test]
+    fn parse_login_and_avatar() {
+        let j = r#"{"data":{"viewer":{"login":"ssharpnesss","avatarUrl":"https://avatars.githubusercontent.com/u/1?v=4","contributionsCollection":{"contributionCalendar":{"totalContributions":0,"weeks":[]}}}}}"#;
+        let c = parse(j, "2026-11-30").unwrap();
+        assert_eq!(c.login, "ssharpnesss");
+        assert_eq!(c.avatar_url, "https://avatars.githubusercontent.com/u/1?v=4");
+    }
+
+    #[test]
     fn parse_viewer_shape() {
         let j = r#"{"data":{"viewer":{"contributionsCollection":{"contributionCalendar":{"totalContributions":1,"weeks":[{"contributionDays":[{"date":"2026-11-30","contributionCount":1,"contributionLevel":"FIRST_QUARTILE"}]}]}}}}}"#;
         assert_eq!(parse(j, "2026-11-30").unwrap().weeks, vec![vec![1]]);
@@ -167,7 +179,7 @@ mod tests {
 
     #[test]
     fn github_error_keeps_last_value() {
-        let c = Calendar { total: 1, weeks: vec![], current_streak: 0, longest_streak: 0 };
+        let c = Calendar { total: 1, weeks: vec![], current_streak: 0, longest_streak: 0, login: "x".into(), avatar_url: String::new() };
         let mut p = Polled::default();
         p.update(Ok(c.clone()));
         p.update(Err(GH_MISSING.to_string()));

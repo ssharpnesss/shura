@@ -32,8 +32,8 @@ if (import.meta.env.DEV) {
       media: { title: "Billie Jean (Long Version)", artist: "Michael Jackson", playing: true, art: null },
       limits: { five_hour: { used_percentage: 62.4, resets_at: t + 6500 }, seven_day: { used_percentage: 83, resets_at: t + 300000 } },
       sessions: [
-        { id: "a", cwd: "C:\\Users\\me\\Desktop\\shura", status: "WaitingUser", started: t - 1500, last_event: t },
-        { id: "b", cwd: "C:\\code\\bot", status: "Working", started: t - 300, last_event: t },
+        { id: "a", cwd: "C:\\Users\\me\\Desktop\\shura", status: "WaitingUser", started: t - 1500, last_event: t, kind: "Thinking", action: "Думает", last: null },
+        { id: "b", cwd: "C:\\code\\bot", status: "Working", started: t - 300, last_event: t, kind: "Reading", action: "Читает app-sidebar.tsx", last: { text: "Прочитал dropdown-menu.tsx", meta: "257 строк" } },
       ],
       threshold: 80,
     });

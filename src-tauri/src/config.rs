@@ -13,16 +13,40 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        unimplemented!()
+        Self {
+            city: "Moscow".into(),
+            github_login: None,
+            port: 47821,
+            limit_threshold: 80.0,
+            peek_seconds: 4,
+        }
     }
 }
 
-pub fn default_path() -> PathBuf {
-    unimplemented!()
+pub fn dir() -> PathBuf {
+    std::env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir)
+        .join("shura")
 }
 
-pub fn load_or_create(_path: &Path) -> Config {
-    unimplemented!()
+pub fn default_path() -> PathBuf {
+    dir().join("config.json")
+}
+
+/// Reads the config. A missing file is created with defaults; a broken one is left alone.
+pub fn load_or_create(path: &Path) -> Config {
+    match std::fs::read_to_string(path) {
+        Ok(text) => serde_json::from_str(&text).unwrap_or_default(),
+        Err(_) => {
+            let c = Config::default();
+            if let Some(parent) = path.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let _ = std::fs::write(path, serde_json::to_string_pretty(&c).unwrap());
+            c
+        }
+    }
 }
 
 #[cfg(test)]

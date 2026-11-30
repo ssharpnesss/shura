@@ -1,4 +1,3 @@
-// Called by Claude Code (statusLine and hooks). Forwards stdin to the shura app.
 
 use shura_hook::{forward, merge_settings, read_port, statusline_line};
 use std::io::Read;

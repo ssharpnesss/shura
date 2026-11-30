@@ -6,7 +6,6 @@ export function empty(text: string): string {
   return `<div class="empty">${esc(text)}</div>`;
 }
 
-/** "1 ч 48 мин" / "12 мин" / "3 д 4 ч" */
 export function duration(secs: number): string {
   const m = Math.max(0, Math.floor(secs / 60));
   const d = Math.floor(m / 1440);

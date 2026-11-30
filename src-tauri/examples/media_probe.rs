@@ -1,4 +1,3 @@
-// Manual check: prints the current media state for a few seconds.
 fn main() {
     shura_lib::media::spawn(|s, changed| {
         println!(

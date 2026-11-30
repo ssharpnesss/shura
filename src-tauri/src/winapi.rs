@@ -1,6 +1,5 @@
 use serde::Deserialize;
 
-/// Capsule bounds inside the window, in CSS pixels.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Deserialize)]
 pub struct Rect {
     pub x: f64,
@@ -9,24 +8,20 @@ pub struct Rect {
     pub h: f64,
 }
 
-/// Is the cursor (physical px) inside `rect` (CSS px) of a window at `win` (physical px)?
 pub fn hit(rect: Rect, scale: f64, win: (i32, i32), cursor: (i32, i32)) -> bool {
     let x = (cursor.0 - win.0) as f64 / scale;
     let y = (cursor.1 - win.1) as f64 / scale;
     x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h
 }
 
-/// `SHQueryUserNotificationState` values that mean "something is fullscreen".
 pub fn is_fullscreen_state(v: i32) -> bool {
     matches!(v, 2..=4)
 }
 
-/// Hide over fullscreen apps, except work apps the owner listed (`show_over`).
 pub fn should_hide(fullscreen: bool, exe: Option<&str>, show_over: &[String]) -> bool {
     fullscreen && !exe.is_some_and(|e| show_over.iter().any(|a| a.eq_ignore_ascii_case(e)))
 }
 
-/// Process name of the foreground window, e.g. `Code.exe`.
 pub fn foreground_exe() -> Option<String> {
     use windows::Win32::System::Threading::{
         OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
@@ -53,7 +48,6 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WS_EX_TOOLWINDOW,
 };
 
-/// The window never takes focus and stays out of Alt+Tab.
 pub fn make_noactivate(hwnd: *mut std::ffi::c_void) {
     let hwnd = HWND(hwnd);
     unsafe {
@@ -62,7 +56,6 @@ pub fn make_noactivate(hwnd: *mut std::ffi::c_void) {
     }
 }
 
-/// Show or hide without activating the window.
 pub fn set_visible(hwnd: *mut std::ffi::c_void, visible: bool) {
     use windows::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE, SW_SHOWNOACTIVATE};
     unsafe {
@@ -99,7 +92,6 @@ mod tests {
 
     #[test]
     fn scale_125() {
-        // CSS x 190..370 -> physical 237.5..462.5
         assert!(hit(R, 1.25, (0, 0), (240, 20)));
         assert!(!hit(R, 1.25, (0, 0), (235, 20)));
         assert!(!hit(R, 1.25, (0, 0), (240, 43)));
@@ -121,10 +113,10 @@ mod tests {
 
     #[test]
     fn fullscreen_states() {
-        assert!(!is_fullscreen_state(1)); // QUNS_NOT_PRESENT
-        assert!(is_fullscreen_state(2)); // QUNS_BUSY
-        assert!(is_fullscreen_state(3)); // QUNS_RUNNING_D3D_FULL_SCREEN
-        assert!(is_fullscreen_state(4)); // QUNS_PRESENTATION_MODE
-        assert!(!is_fullscreen_state(5)); // QUNS_ACCEPTS_NOTIFICATIONS
+        assert!(!is_fullscreen_state(1));
+        assert!(is_fullscreen_state(2));
+        assert!(is_fullscreen_state(3));
+        assert!(is_fullscreen_state(4));
+        assert!(!is_fullscreen_state(5));
     }
 }

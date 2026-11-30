@@ -37,7 +37,6 @@ button {
   cursor: pointer;
 }
 
-/* The capsule. Flat top so it reads as part of the bezel, round bottom. */
 #island {
   position: relative;
   margin: 0 auto;
@@ -54,7 +53,6 @@ button {
   border-radius: 0 0 26px 26px;
 }
 
-/* Each card has its own glow; amber wins where something needs attention. */
 #island[data-card="sessions"] { --glow: #ff9f6b; }
 #island[data-card="limits"] { --glow: #a78bfa; }
 #island[data-card="music"] { --glow: var(--art); }
@@ -67,7 +65,6 @@ button {
   --glow: var(--amber);
 }
 
-/* Glow along the bottom edge, as in the reference. */
 #island::after {
   content: "";
   position: absolute;
@@ -87,7 +84,6 @@ button {
   opacity: 0.35;
 }
 
-/* Collapsed content */
 .compact {
   position: absolute;
   inset: 0;
@@ -141,7 +137,6 @@ button {
   animation: ping 1.6s ease-in-out infinite;
 }
 
-/* Live activity (Claude Code is working) */
 #island.is-live {
   border-radius: 0 0 22px 22px;
 }
@@ -227,7 +222,6 @@ button {
   opacity: 1;
 }
 
-/* Expanded content */
 .full {
   position: absolute;
   inset: 0;
@@ -313,7 +307,6 @@ button {
   text-overflow: ellipsis;
 }
 
-/* Weather */
 .wx {
   display: flex;
   justify-content: space-between;
@@ -382,7 +375,6 @@ button {
   color: var(--teal);
 }
 
-/* GitHub */
 .gh-head,
 .gh-foot {
   display: flex;
@@ -447,7 +439,6 @@ button {
 .col i.l3 { background: var(--g3); }
 .col i.l4 { background: var(--g4); }
 
-/* Music */
 .music {
   display: flex;
   gap: 16px;
@@ -491,7 +482,6 @@ button {
   color: var(--g4);
 }
 
-/* Limits */
 .limit {
   display: grid;
   grid-template-columns: 70px 52px 1fr;
@@ -526,7 +516,6 @@ button {
   font-size: 11px;
 }
 
-/* Sessions */
 .session {
   display: grid;
   grid-template-columns: 10px 1fr auto 64px;

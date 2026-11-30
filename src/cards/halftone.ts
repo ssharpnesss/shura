@@ -1,5 +1,3 @@
-// Halftone weather picture: draw a soft shape, then redraw it as a grid of dots
-// whose size follows brightness. A few teal sparkles around it.
 
 type Shape = "sun" | "partly" | "cloud" | "fog" | "rain" | "snow" | "storm";
 
@@ -90,7 +88,6 @@ function drawShape(g: CanvasRenderingContext2D, shape: Shape, w: number, h: numb
   }
 }
 
-/** Seeded random so the sparkles don't jump on every re-render. */
 function rng(seed: number) {
   return () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 }
@@ -105,7 +102,6 @@ export function renderHalftone(canvas: HTMLCanvasElement, code: number) {
   const cols = Math.floor(w / step);
   const rows = Math.floor(h / step);
 
-  // Soft mask at grid resolution.
   const mask = document.createElement("canvas");
   mask.width = cols;
   mask.height = rows;

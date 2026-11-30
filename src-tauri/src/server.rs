@@ -9,7 +9,6 @@ pub enum ClaudeMsg {
 
 pub const MAX_BODY: usize = 256 * 1024;
 
-/// Bind `127.0.0.1:port` (0 = random) and serve in a background thread. Returns the bound port.
 pub fn spawn(port: u16, tx: Sender<ClaudeMsg>) -> std::io::Result<u16> {
     let server = tiny_http::Server::http(("127.0.0.1", port)).map_err(std::io::Error::other)?;
     let bound = server.server_addr().to_ip().map(|a| a.port()).unwrap_or(port);

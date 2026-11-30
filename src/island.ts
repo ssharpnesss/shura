@@ -62,7 +62,6 @@ export class Island {
     this.render();
   }
 
-  /** From Rust: cursor entered / left the capsule. */
   setHover(on: boolean) {
     this.hovered = on;
     clearTimeout(this.hoverTimer);
@@ -110,7 +109,6 @@ export class Island {
     else this.live.stop();
     this.root.style.width = `${size.w}px`;
     this.root.style.height = `${size.h}px`;
-    // Report the target box right away so clicks land while the morph runs.
     const x = (document.documentElement.clientWidth - size.w) / 2;
     this.onRect({ x, y: 0, w: size.w, h: size.h });
   }
@@ -152,7 +150,6 @@ function compact(s: State): string {
 
 let artCache: [string, string | null] = ["", null];
 
-/** Average colour of the cover, brightened so it reads as a glow. */
 async function artColor(art: string | null): Promise<string | null> {
   if (!art) return null;
   if (artCache[0] === art) return artCache[1];
@@ -170,11 +167,10 @@ async function artColor(art: string | null): Promise<string | null> {
   const d = g.getImageData(0, 0, 16, 16).data;
   let [r, gr, b, n] = [0, 0, 0, 0];
   for (let i = 0; i < d.length; i += 4) {
-    // Skip near-black and near-white pixels: they wash the colour out.
     const max = Math.max(d[i], d[i + 1], d[i + 2]);
     const min = Math.min(d[i], d[i + 1], d[i + 2]);
     if (max < 40 || min > 225) continue;
-    const w = max - min + 1; // favour saturated pixels
+    const w = max - min + 1;
     r += d[i] * w;
     gr += d[i + 1] * w;
     b += d[i + 2] * w;
@@ -185,7 +181,6 @@ async function artColor(art: string | null): Promise<string | null> {
   return color;
 }
 
-/** Glow colour: amber when something needs attention. */
 function tone(s: State): string {
   const hot = [s.limits?.five_hour, s.limits?.seven_day].some((w) => w && w.used_percentage >= s.threshold);
   const perm = s.sessions.some((x) => x.status === "WaitingPermission");

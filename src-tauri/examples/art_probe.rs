@@ -1,4 +1,3 @@
-// Manual check: what the current player exposes as a cover.
 use windows::Media::Control::GlobalSystemMediaTransportControlsSessionManager as Manager;
 
 fn main() -> windows::core::Result<()> {

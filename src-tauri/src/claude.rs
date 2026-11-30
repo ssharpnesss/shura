@@ -26,7 +26,6 @@ fn parse_window(v: &Value) -> Option<Window> {
     Some(Window { used_percentage, resets_at })
 }
 
-/// Limits from a Claude Code statusLine payload. Each window may be absent.
 pub fn parse_statusline(json: &str) -> Option<Limits> {
     let v: Value = serde_json::from_str(json).ok()?;
     let rl = &v["rate_limits"];
@@ -47,7 +46,6 @@ impl LimitAlert {
         Self { threshold, armed5: true, armed7: true }
     }
 
-    /// True once when a window crosses the threshold upwards; re-arms when it drops below.
     pub fn check(&mut self, l: &Limits) -> bool {
         let t = self.threshold;
         let step = |w: &Option<Window>, armed: &mut bool| match w {
@@ -71,7 +69,6 @@ pub enum SessionStatus {
     WaitingPermission,
 }
 
-/// What a working session is doing; drives the icon colour.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub enum ActKind {
     Thinking,
@@ -81,7 +78,6 @@ pub enum ActKind {
     Other,
 }
 
-/// The last finished action, e.g. "Прочитал app.tsx" + "219 строк".
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Last {
     pub text: String,
@@ -117,7 +113,6 @@ fn file_name(input: &Value) -> String {
     p.rsplit(['\\', '/']).next().unwrap_or(p).to_string()
 }
 
-/// Current action for a tool that is about to run.
 fn doing(tool: &str, input: &Value) -> (ActKind, String) {
     match tool {
         "Read" => (ActKind::Reading, format!("Читает {}", file_name(input))),
@@ -139,7 +134,6 @@ fn short(s: &str, max: usize) -> String {
     }
 }
 
-/// Summary of a tool that has finished.
 fn done(tool: &str, input: &Value, response: &Value) -> Last {
     let (text, meta) = match tool {
         "Read" => {
@@ -174,7 +168,6 @@ pub struct Sessions {
 }
 
 impl Sessions {
-    /// Applies one Claude Code hook payload. Returns a reason to peek, if any.
     pub fn apply(&mut self, json: &str, now: i64) -> Option<PeekReason> {
         let v: Value = serde_json::from_str(json).ok()?;
         let id = v["session_id"].as_str()?.to_string();

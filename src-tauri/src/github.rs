@@ -4,7 +4,6 @@ use serde_json::{json, Value};
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Calendar {
     pub total: u32,
-    /// Columns of 7 days, oldest first; each value is a level 0..=4.
     pub weeks: Vec<Vec<u8>>,
     pub current_streak: u32,
     pub longest_streak: u32,
@@ -14,14 +13,12 @@ pub struct Calendar {
 
 pub const GH_MISSING: &str = "gh не найден или не залогинен";
 
-/// Days are `(YYYY-MM-DD, count)` sorted oldest first. Returns `(current, longest)`.
 pub fn streaks(days: &[(String, u32)], today: &str) -> (u32, u32) {
     let (mut longest, mut run) = (0, 0);
     for (_, c) in days {
         run = if *c > 0 { run + 1 } else { 0 };
         longest = longest.max(run);
     }
-    // Current streak ends today, or yesterday if today has nothing yet.
     let mut rev = days.iter().rev().peekable();
     if rev.peek().is_some_and(|(d, c)| d == today && *c == 0) {
         rev.next();
@@ -40,7 +37,6 @@ fn level(s: &str) -> u8 {
     }
 }
 
-/// Parses a GraphQL response for either `user(login:)` or `viewer`.
 pub fn parse(json: &str, today: &str) -> Option<Calendar> {
     let v: Value = serde_json::from_str(json).ok()?;
     let data = &v["data"];
@@ -72,7 +68,6 @@ pub fn parse(json: &str, today: &str) -> Option<Calendar> {
 
 const CAL: &str = "login avatarUrl(size:64) contributionsCollection{contributionCalendar{totalContributions weeks{contributionDays{date contributionCount contributionLevel}}}}";
 
-/// `token` returns a GitHub token or None when `gh` is missing / logged out.
 pub fn fetch_with(
     token: impl Fn() -> Option<String>,
     login: Option<&str>,
@@ -94,7 +89,6 @@ pub fn fetch_with(
     parse(&body, today).ok_or_else(|| "GitHub: неожиданный ответ".to_string())
 }
 
-/// Token from the logged-in GitHub CLI. Kept in memory only.
 pub fn gh_token() -> Option<String> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;

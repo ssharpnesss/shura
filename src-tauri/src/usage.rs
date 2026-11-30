@@ -1,7 +1,3 @@
-//! Claude plan limits straight from Anthropic — the same request the Claude Code
-//! extension makes for its usage panel. Undocumented: may change without notice.
-//! The token is read from Claude Code's own credentials file on every poll, kept
-//! in memory only and sent only to api.anthropic.com.
 
 use crate::claude::{Limits, Window};
 use serde_json::Value;
@@ -9,7 +5,6 @@ use serde_json::Value;
 pub const NO_TOKEN: &str = "Нет входа в Claude Code";
 pub const EXPIRED: &str = "Токен Claude устарел, открой Claude Code";
 
-/// `claudeAiOauth.accessToken` from `~/.claude/.credentials.json`.
 pub fn token_from(json: &str) -> Option<String> {
     let v: Value = serde_json::from_str(json).ok()?;
     let t = v["claudeAiOauth"]["accessToken"].as_str()?;

@@ -24,20 +24,16 @@
 
   <rect width="1024" height="1024" rx="230" fill="url(#bg)"/>
 
-  <!-- Demon flame: horns sweeping up from the head -->
   <path filter="url(#soft)" opacity=".6" fill="#7b5cff"
         d="M512 230 C540 300 590 320 630 300 C690 250 740 170 770 90 C800 230 790 380 740 500 L760 620 L264 620 L284 500 C234 380 224 230 254 90 C284 170 334 250 394 300 C434 320 484 300 512 230 Z"/>
   <path fill="url(#flame)"
         d="M512 260 C536 318 584 336 622 318 C680 274 724 206 752 140 C770 260 760 380 716 480 L732 600 L292 600 L308 480 C264 380 254 260 272 140 C300 206 344 274 402 318 C440 336 488 318 512 260 Z"/>
 
-  <!-- Hooded head with the ninja mask -->
   <path fill="url(#mask)"
         d="M512 330 C640 330 720 420 720 540 C720 690 630 812 512 860 C394 812 304 690 304 540 C304 420 384 330 512 330 Z"/>
-  <!-- Mask band -->
   <path fill="#120a26" stroke="#5a3fd1" stroke-width="10"
         d="M330 600 C420 640 604 640 694 600 L680 700 C600 740 424 740 344 700 Z"/>
 
-  <!-- Glowing slanted eyes -->
   <g filter="url(#glow)" fill="#ff3d7f">
     <path d="M372 520 L492 560 L476 584 L380 556 Z"/>
     <path d="M652 520 L532 560 L548 584 L644 556 Z"/>

@@ -1,8 +1,5 @@
 import type { ActKind, Session } from "./types";
 
-// Live activity: what a working Claude Code session is doing right now.
-// Two lines: the last finished action (muted) and the current one with a pixel icon.
-
 const COLORS: Record<ActKind, string[]> = {
   Thinking: ["#ffb27a", "#ff8f8f"],
   Reading: ["#7cc4ff"],
@@ -38,7 +35,6 @@ export class Live {
     this.act = this.el.querySelector(".act")!;
   }
 
-  /** Natural width of the content, in CSS px. */
   width(): number {
     return (this.el.firstElementChild as HTMLElement).getBoundingClientRect().width;
   }
@@ -73,7 +69,6 @@ export class Live {
     this.timer = 0;
   }
 
-  /** Blur out, change, blur in; then let the capsule resize to the new text. */
   private swap(node: HTMLElement, change: () => void) {
     if (this.reduced || !node.textContent) {
       change();
@@ -88,7 +83,6 @@ export class Live {
     }, SWAP);
   }
 
-  /** Random 3×3 pattern with 4–6 lit pixels. */
   private paint() {
     const colors = COLORS[this.kind];
     const lit = new Set<number>();
@@ -100,7 +94,6 @@ export class Live {
   }
 }
 
-/** The working session that acted most recently, if any. */
 export function liveSession(sessions: Session[]): Session | null {
   const working = sessions.filter((s) => s.status === "Working");
   working.sort((a, b) => b.last_event - a.last_event);

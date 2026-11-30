@@ -2,7 +2,7 @@ import type { State } from "../types";
 import { empty, esc } from "./util";
 
 const MONTHS = ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
-const WEEKS = 45; // what fits the card; the newest column is on the right
+const WEEKS = 45;
 
 export function github(s: State): string {
   const c = s.github.value;
@@ -11,7 +11,6 @@ export function github(s: State): string {
   const cells = weeks
     .map((w) => `<div class="col">${w.map((l) => `<i class="l${l}"></i>`).join("")}</div>`)
     .join("");
-  // Label the column where a month starts.
   let prev = -1;
   const months = weeks
     .map((_, i) => {

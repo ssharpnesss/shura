@@ -5,7 +5,6 @@ export default defineConfig({
   server: {
     port: 1420,
     strictPort: true,
-    // A regex, not globs: globs miss Windows backslash paths and vite then crashes on locked target/ files.
     watch: { ignored: /[\\/](target|src-tauri|\.superpowers|docs)([\\/]|$)/ },
   },
   build: {

@@ -1,6 +1,5 @@
 use crate::claude::PeekReason;
 
-/// Pending self-expand requests. Keeps only the latest request of each kind.
 #[derive(Default)]
 pub struct PeekQueue {
     items: Vec<PeekReason>,
@@ -13,7 +12,6 @@ impl PeekQueue {
         self.items.push(r);
     }
 
-    /// Next request to show, oldest first. Nothing while fullscreen; stale requests are dropped.
     pub fn pop_ready(
         &mut self,
         fullscreen: bool,
@@ -32,7 +30,6 @@ impl PeekQueue {
     }
 }
 
-/// Session requests are keyed by session id, the rest by kind.
 fn key(r: &PeekReason) -> &str {
     match r {
         PeekReason::SessionDone(id) | PeekReason::SessionPermission(id) => id,

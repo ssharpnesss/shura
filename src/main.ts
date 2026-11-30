@@ -15,7 +15,6 @@ listen<boolean>("hover", (e) => island.setHover(e.payload));
 listen<Peek>("peek", (e) => island.peek(e.payload.card, e.payload.seconds));
 invoke<State>("get_state").then((s) => island.setState(s)).catch(() => {});
 
-// Dev only: render sample data without the Rust side.
 if (import.meta.env.DEV) {
   (window as any).__fake = () => {
     const t = Math.floor(Date.now() / 1000);

@@ -35,9 +35,7 @@ struct UiState {
 
 struct Shared {
     cfg: Mutex<Config>,
-    /// Wakes the weather and GitHub pollers after settings change.
     wake: Mutex<Vec<Sender<()>>>,
-    /// Wakes the Claude limits poller (after each answer).
     usage_wake: Mutex<Option<Sender<()>>>,
     ui: Mutex<UiState>,
     sessions: Mutex<Sessions>,
@@ -97,7 +95,6 @@ fn get_config(sh: TState<Shared>) -> Config {
     sh.cfg.lock().unwrap().clone()
 }
 
-/// Validates and saves settings, then applies them without a restart (except the port).
 #[tauri::command]
 async fn save_config(cfg: Config, app: AppHandle) -> Result<(), String> {
     cfg.validate()?;
@@ -117,7 +114,6 @@ async fn save_config(cfg: Config, app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// Runs `shura-hook install` from next to the app.
 #[tauri::command]
 async fn install_claude() -> Result<String, String> {
     use std::os::windows::process::CommandExt;
@@ -162,7 +158,6 @@ fn open_settings(app: &AppHandle) {
     }
 }
 
-/// Claude Code statusLine payloads and hook events.
 fn spawn_claude(app: AppHandle, port: u16) {
     let (tx, rx) = channel();
     if let Err(e) = server::spawn(port, tx) {
@@ -176,7 +171,6 @@ fn spawn_claude(app: AppHandle, port: u16) {
                 server::ClaudeMsg::Statusline(body) => {
                     let _ = std::fs::write(config::dir().join("last-statusline.json"), &body);
                     let Some(l) = claude::parse_statusline(&body) else { continue };
-                    // The statusLine may carry no windows (e.g. API key users): keep what we have.
                     if l.five_hour.is_none() && l.seven_day.is_none() {
                         continue;
                     }
@@ -198,7 +192,6 @@ fn spawn_claude(app: AppHandle, port: u16) {
     });
 }
 
-/// New limits from any source: alert on crossing the threshold, then store.
 fn apply_limits(app: &AppHandle, l: Limits) {
     let sh = app.state::<Shared>();
     if sh.alert.lock().unwrap().check(&l) {
@@ -209,7 +202,6 @@ fn apply_limits(app: &AppHandle, l: Limits) {
     ui.limits_error = None;
 }
 
-/// Runs `tick` now, then again after `ok_wait`/`err_wait`, or right away when woken.
 fn spawn_poller(
     app: &AppHandle,
     ok_wait: u64,
@@ -263,7 +255,6 @@ fn spawn_pollers(app: &AppHandle) {
     });
 }
 
-/// Cursor hit-testing (50 ms), fullscreen hiding and peeks (1 s), session pruning (60 s).
 fn spawn_window_loop(app: AppHandle, win: WebviewWindow) {
     std::thread::spawn(move || {
         let mut hovered = false;
@@ -338,7 +329,6 @@ pub fn run() {
     let threshold = cfg.limit_threshold;
     let port = cfg.port;
     tauri::Builder::default()
-        // Must be first: a second launch just exits.
         .plugin(tauri_plugin_single_instance::init(|_, _, _| {}))
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .manage(Shared {
@@ -398,7 +388,6 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|w, e| {
-            // Closing settings only hides them.
             if let tauri::WindowEvent::CloseRequested { api, .. } = e {
                 if w.label() == "settings" {
                     api.prevent_close();

@@ -7,7 +7,6 @@ pub struct Weather {
     pub code: u8,
     pub min: f64,
     pub max: f64,
-    /// Next hours, starting with the current one.
     pub hourly: Vec<Hour>,
 }
 
@@ -18,7 +17,6 @@ pub struct Hour {
     pub code: u8,
 }
 
-/// Last known value plus whether the latest fetch failed.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Polled<T> {
     pub value: Option<T>,
@@ -32,7 +30,6 @@ impl<T> Default for Polled<T> {
 }
 
 impl<T> Polled<T> {
-    /// A success replaces the value; an error keeps the last value and records the message.
     pub fn update(&mut self, r: Result<T, String>) {
         match r {
             Ok(v) => {
@@ -63,7 +60,6 @@ pub fn parse_forecast(json: &str) -> Option<Weather> {
     })
 }
 
-/// Four hours starting with the current one (`current.time` is local, e.g. "2026-11-30T20:45").
 fn parse_hourly(v: &Value) -> Vec<Hour> {
     let now = v["current"]["time"].as_str().unwrap_or("");
     let hour = format!("{}:00", now.get(..13).unwrap_or(""));
@@ -95,7 +91,6 @@ fn get(url: &str) -> Result<String, String> {
         .map_err(|_| NO_NETWORK.to_string())
 }
 
-/// Coordinates of a city by name (any language Open-Meteo knows).
 pub fn find_city(city: &str) -> Result<(f64, f64), String> {
     let geo = get(&format!(
         "https://geocoding-api.open-meteo.com/v1/search?name={}&count=1",

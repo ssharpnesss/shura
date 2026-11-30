@@ -9,7 +9,6 @@ pub struct Config {
     pub port: u16,
     pub limit_threshold: f64,
     pub peek_seconds: u64,
-    /// Fullscreen apps the capsule stays visible over (process names).
     pub show_over: Vec<String>,
 }
 
@@ -37,7 +36,6 @@ pub fn default_path() -> PathBuf {
     dir().join("config.json")
 }
 
-/// Reads the config. A missing file is created with defaults; a broken one is left alone.
 pub fn load_or_create(path: &Path) -> Config {
     match std::fs::read_to_string(path) {
         Ok(text) => serde_json::from_str(&text).unwrap_or_default(),
@@ -53,7 +51,6 @@ pub fn load_or_create(path: &Path) -> Config {
 }
 
 impl Config {
-    /// Checks values a person typed in the settings window.
     pub fn validate(&self) -> Result<(), String> {
         if self.city.trim().is_empty() {
             return Err("Укажи город".into());
@@ -71,7 +68,6 @@ impl Config {
     }
 }
 
-/// Writes the config, creating the folder if needed.
 pub fn save(path: &Path, c: &Config) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;

@@ -1,7 +1,6 @@
 import type { State } from "../types";
 import { empty, esc } from "./util";
 
-// WMO weather codes, grouped.
 export function describe(code: number): string {
   if (code === 0) return "Ясно";
   if (code <= 2) return "Переменная облачность";
@@ -17,7 +16,6 @@ export function describe(code: number): string {
 
 const deg = (t: number) => `${Math.round(t)}°`;
 
-/** The halftone canvas is painted after insertion (see island.ts). */
 export function weather(s: State): string {
   const w = s.weather.value;
   if (!w) return empty(s.weather.error ?? "Загружаю погоду…");

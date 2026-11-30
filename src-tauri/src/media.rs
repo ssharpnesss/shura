@@ -5,7 +5,6 @@ pub struct MediaState {
     pub title: String,
     pub artist: String,
     pub playing: bool,
-    /// Cover as a data URL.
     pub art: Option<String>,
 }
 
@@ -15,7 +14,6 @@ impl MediaState {
     }
 }
 
-/// A new, non-empty track that differs from the last non-empty one.
 pub fn track_changed(last: &(String, String), new: &MediaState) -> bool {
     !new.title.is_empty() && (last.0 != new.title || last.1 != new.artist)
 }
@@ -57,11 +55,9 @@ fn manager() -> windows::core::Result<Manager> {
     Manager::RequestAsync()?.join()
 }
 
-/// Watches the current media session on a background thread. `on_change(state, track_changed)`.
 pub fn spawn(on_change: impl Fn(MediaState, bool) + Send + 'static) {
     std::thread::spawn(move || {
         let Ok(mgr) = manager() else { return };
-        // The message says whether track properties (and so maybe the cover) changed.
         let (tx, rx) = channel::<bool>();
         let poke = |tx: &Sender<bool>, props: bool| {
             let tx = tx.clone();
@@ -94,8 +90,6 @@ pub fn spawn(on_change: impl Fn(MediaState, bool) + Send + 'static) {
             };
             let Ok(mut st) = read_state(s, false) else { continue };
             let changed = track_changed(&last, &st);
-            // Players (browsers especially) publish the cover a moment after the title,
-            // so the first read can return the previous cover. Read again a bit later.
             if props || changed {
                 last_art = read_state(s, true).ok().and_then(|x| x.art);
             }
@@ -117,7 +111,6 @@ pub fn spawn(on_change: impl Fn(MediaState, bool) + Send + 'static) {
     });
 }
 
-/// `toggle`, `next` or `prev` on the current session.
 pub fn control(cmd: &str) {
     let Ok(s) = manager().and_then(|m| m.GetCurrentSession()) else { return };
     let r = match cmd {
@@ -159,7 +152,6 @@ mod tests {
 
     #[test]
     fn data_url_uses_first_mime() {
-        // Telegram Desktop reports a list of types.
         assert_eq!(data_url("image/jpeg,image/jpe,image/jpg", b"hi"), "data:image/jpeg;base64,aGk=");
         assert_eq!(data_url("", b"hi"), "data:image/png;base64,aGk=");
     }

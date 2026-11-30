@@ -1,4 +1,5 @@
 use serde::Serialize;
+use serde_json::Value;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Weather {
@@ -22,21 +23,64 @@ impl<T> Default for Polled<T> {
 }
 
 impl<T> Polled<T> {
-    pub fn update(&mut self, _r: Result<T, String>) {
-        unimplemented!()
+    /// A success replaces the value; an error keeps the last value and records the message.
+    pub fn update(&mut self, r: Result<T, String>) {
+        match r {
+            Ok(v) => {
+                self.value = Some(v);
+                self.error = None;
+            }
+            Err(e) => self.error = Some(e),
+        }
     }
 }
 
-pub fn parse_geocode(_json: &str) -> Option<(f64, f64)> {
-    unimplemented!()
+pub const NO_NETWORK: &str = "нет сети";
+
+pub fn parse_geocode(json: &str) -> Option<(f64, f64)> {
+    let v: Value = serde_json::from_str(json).ok()?;
+    let r = &v["results"][0];
+    Some((r["latitude"].as_f64()?, r["longitude"].as_f64()?))
 }
 
-pub fn parse_forecast(_json: &str) -> Option<Weather> {
-    unimplemented!()
+pub fn parse_forecast(json: &str) -> Option<Weather> {
+    let v: Value = serde_json::from_str(json).ok()?;
+    Some(Weather {
+        temp: v["current"]["temperature_2m"].as_f64()?,
+        code: v["current"]["weather_code"].as_u64()? as u8,
+        min: v["daily"]["temperature_2m_min"][0].as_f64()?,
+        max: v["daily"]["temperature_2m_max"][0].as_f64()?,
+    })
 }
 
-pub fn fetch(_city: &str) -> Result<Weather, String> {
-    unimplemented!()
+fn get(url: &str) -> Result<String, String> {
+    ureq::get(url)
+        .timeout(std::time::Duration::from_secs(10))
+        .call()
+        .map_err(|_| NO_NETWORK.to_string())?
+        .into_string()
+        .map_err(|_| NO_NETWORK.to_string())
+}
+
+pub fn fetch(city: &str) -> Result<Weather, String> {
+    let geo = get(&format!(
+        "https://geocoding-api.open-meteo.com/v1/search?name={}&count=1",
+        urlencode(city)
+    ))?;
+    let (lat, lon) = parse_geocode(&geo).ok_or_else(|| format!("город «{city}» не найден"))?;
+    let f = get(&format!(
+        "https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,weather_code&daily=temperature_2m_min,temperature_2m_max&timezone=auto&forecast_days=1"
+    ))?;
+    parse_forecast(&f).ok_or_else(|| "погода: неожиданный ответ".to_string())
+}
+
+fn urlencode(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
 }
 
 #[cfg(test)]

@@ -1,4 +1,5 @@
 use serde::Serialize;
+use serde_json::{json, Value};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Calendar {
@@ -12,21 +13,99 @@ pub struct Calendar {
 pub const GH_MISSING: &str = "gh не найден или не залогинен";
 
 /// Days are `(YYYY-MM-DD, count)` sorted oldest first. Returns `(current, longest)`.
-pub fn streaks(_days: &[(String, u32)], _today: &str) -> (u32, u32) {
-    unimplemented!()
+pub fn streaks(days: &[(String, u32)], today: &str) -> (u32, u32) {
+    let (mut longest, mut run) = (0, 0);
+    for (_, c) in days {
+        run = if *c > 0 { run + 1 } else { 0 };
+        longest = longest.max(run);
+    }
+    // Current streak ends today, or yesterday if today has nothing yet.
+    let mut rev = days.iter().rev().peekable();
+    if rev.peek().is_some_and(|(d, c)| d == today && *c == 0) {
+        rev.next();
+    }
+    let current = rev.take_while(|(_, c)| *c > 0).count() as u32;
+    (current, longest)
 }
 
-pub fn parse(_json: &str, _today: &str) -> Option<Calendar> {
-    unimplemented!()
+fn level(s: &str) -> u8 {
+    match s {
+        "FIRST_QUARTILE" => 1,
+        "SECOND_QUARTILE" => 2,
+        "THIRD_QUARTILE" => 3,
+        "FOURTH_QUARTILE" => 4,
+        _ => 0,
+    }
 }
+
+/// Parses a GraphQL response for either `user(login:)` or `viewer`.
+pub fn parse(json: &str, today: &str) -> Option<Calendar> {
+    let v: Value = serde_json::from_str(json).ok()?;
+    let data = &v["data"];
+    let owner = if data["user"].is_object() { &data["user"] } else { &data["viewer"] };
+    let cal = &owner["contributionsCollection"]["contributionCalendar"];
+    let mut weeks = vec![];
+    let mut days = vec![];
+    for w in cal["weeks"].as_array()? {
+        let mut col = vec![];
+        for d in w["contributionDays"].as_array()? {
+            col.push(level(d["contributionLevel"].as_str().unwrap_or("")));
+            days.push((
+                d["date"].as_str().unwrap_or("").to_string(),
+                d["contributionCount"].as_u64().unwrap_or(0) as u32,
+            ));
+        }
+        weeks.push(col);
+    }
+    let (current_streak, longest_streak) = streaks(&days, today);
+    Some(Calendar {
+        total: cal["totalContributions"].as_u64()? as u32,
+        weeks,
+        current_streak,
+        longest_streak,
+    })
+}
+
+const CAL: &str = "contributionsCollection{contributionCalendar{totalContributions weeks{contributionDays{date contributionCount contributionLevel}}}}";
 
 /// `token` returns a GitHub token or None when `gh` is missing / logged out.
 pub fn fetch_with(
-    _token: impl Fn() -> Option<String>,
-    _login: Option<&str>,
-    _today: &str,
+    token: impl Fn() -> Option<String>,
+    login: Option<&str>,
+    today: &str,
 ) -> Result<Calendar, String> {
-    unimplemented!()
+    let token = token().ok_or_else(|| GH_MISSING.to_string())?;
+    let query = match login {
+        Some(l) => json!({"query": format!("query($l:String!){{user(login:$l){{{CAL}}}}}"), "variables": {"l": l}}),
+        None => json!({"query": format!("query{{viewer{{{CAL}}}}}")}),
+    };
+    let body = ureq::post("https://api.github.com/graphql")
+        .timeout(std::time::Duration::from_secs(15))
+        .set("Authorization", &format!("bearer {token}"))
+        .set("User-Agent", "shura")
+        .send_json(query)
+        .map_err(|_| crate::weather::NO_NETWORK.to_string())?
+        .into_string()
+        .map_err(|_| crate::weather::NO_NETWORK.to_string())?;
+    parse(&body, today).ok_or_else(|| "GitHub: неожиданный ответ".to_string())
+}
+
+/// Token from the logged-in GitHub CLI. Kept in memory only.
+pub fn gh_token() -> Option<String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let out = std::process::Command::new("gh")
+        .args(["auth", "token"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .ok()?;
+    let t = String::from_utf8(out.stdout).ok()?.trim().to_string();
+    (out.status.success() && !t.is_empty()).then_some(t)
+}
+
+pub fn fetch(login: Option<&str>) -> Result<Calendar, String> {
+    let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+    fetch_with(gh_token, login, &today)
 }
 
 #[cfg(test)]

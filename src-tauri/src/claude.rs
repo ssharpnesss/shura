@@ -50,7 +50,7 @@ impl LimitAlert {
     /// True once when a window crosses the threshold upwards; re-arms when it drops below.
     pub fn check(&mut self, l: &Limits) -> bool {
         let t = self.threshold;
-        let mut step = |w: &Option<Window>, armed: &mut bool| match w {
+        let step = |w: &Option<Window>, armed: &mut bool| match w {
             Some(w) if w.used_percentage >= t => std::mem::replace(armed, false),
             Some(_) => {
                 *armed = true;

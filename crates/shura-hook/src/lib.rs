@@ -1,20 +1,56 @@
-use serde_json::Value;
+use serde_json::{json, Value};
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpStream};
+use std::path::Path;
+use std::time::Duration;
 
 pub const DEFAULT_PORT: u16 = 47821;
 
 /// Port from `%APPDATA%\shura\config.json`, or the default.
 pub fn read_port() -> u16 {
-    unimplemented!()
+    std::env::var_os("APPDATA")
+        .and_then(|d| std::fs::read_to_string(Path::new(&d).join("shura").join("config.json")).ok())
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .and_then(|v| v["port"].as_u64())
+        .and_then(|p| u16::try_from(p).ok())
+        .unwrap_or(DEFAULT_PORT)
 }
 
 /// POST `body` to `127.0.0.1:port{path}`. Never fails, never blocks longer than ~300 ms.
-pub fn forward(_port: u16, _path: &str, _body: &str) {
-    unimplemented!()
+pub fn forward(port: u16, path: &str, body: &str) {
+    // Local connect is sub-millisecond when shura listens; Windows takes ~1 s to refuse otherwise.
+    let connect_timeout = Duration::from_millis(100);
+    let timeout = Duration::from_millis(300);
+    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    let Ok(mut s) = TcpStream::connect_timeout(&addr, connect_timeout) else { return };
+    let _ = s.set_write_timeout(Some(timeout));
+    let _ = s.set_read_timeout(Some(timeout));
+    let req = format!(
+        "POST {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    if s.write_all(req.as_bytes()).is_ok() {
+        let _ = s.read(&mut [0u8; 64]);
+    }
 }
 
 /// Short line for the Claude Code status bar.
-pub fn statusline_line(_json: &str) -> String {
-    unimplemented!()
+pub fn statusline_line(json: &str) -> String {
+    let v: Value = serde_json::from_str(json).unwrap_or(Value::Null);
+    let mut parts = vec![];
+    if let Some(m) = v["model"]["display_name"].as_str() {
+        parts.push(m.to_string());
+    }
+    for (key, label) in [("five_hour", "5ч"), ("seven_day", "нед")] {
+        if let Some(p) = v["rate_limits"][key]["used_percentage"].as_f64() {
+            parts.push(format!("{label} {}%", p.round()));
+        }
+    }
+    if parts.is_empty() {
+        "shura".into()
+    } else {
+        parts.join(" · ")
+    }
 }
 
 /// True if `command` is one of ours.
@@ -23,9 +59,45 @@ pub fn is_ours(command: &str) -> bool {
 }
 
 /// Merge shura's statusLine and hooks into Claude Code settings.
-pub fn merge_settings(_existing: Value, _exe: &str) -> Value {
-    unimplemented!()
+pub fn merge_settings(existing: Value, exe: &str) -> Value {
+    let mut v = if existing.is_object() { existing } else { json!({}) };
+    let status_cmd = format!("\"{exe}\" statusline");
+    let hook_cmd = format!("\"{exe}\" hook");
+
+    let foreign_status = v["statusLine"]["command"].as_str().is_some_and(|c| !is_ours(c));
+    if !foreign_status {
+        v["statusLine"] = json!({"type": "command", "command": status_cmd});
+    }
+
+    if !v["hooks"].is_object() {
+        v["hooks"] = json!({});
+    }
+    for (event, matcher) in HOOK_EVENTS {
+        let mut groups: Vec<Value> = v["hooks"][event].as_array().cloned().unwrap_or_default();
+        // Drop our old entries (any path), keep everything else.
+        for g in groups.iter_mut() {
+            if let Some(hs) = g["hooks"].as_array_mut() {
+                hs.retain(|h| !h["command"].as_str().is_some_and(is_ours));
+            }
+        }
+        groups.retain(|g| g["hooks"].as_array().is_some_and(|hs| !hs.is_empty()));
+        let mut group = json!({"hooks": [{"type": "command", "command": hook_cmd, "timeout": 2}]});
+        if let Some(m) = matcher {
+            group["matcher"] = json!(m);
+        }
+        groups.push(group);
+        v["hooks"][event] = Value::Array(groups);
+    }
+    v
 }
+
+const HOOK_EVENTS: [(&str, Option<&str>); 5] = [
+    ("UserPromptSubmit", None),
+    ("Stop", None),
+    ("PostToolUse", None),
+    ("SessionEnd", None),
+    ("Notification", Some("permission_prompt")),
+];
 
 #[cfg(test)]
 mod tests {

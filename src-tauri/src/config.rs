@@ -1,0 +1,68 @@
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Config {
+    pub city: String,
+    pub github_login: Option<String>,
+    pub port: u16,
+    pub limit_threshold: f64,
+    pub peek_seconds: u64,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        unimplemented!()
+    }
+}
+
+pub fn default_path() -> PathBuf {
+    unimplemented!()
+}
+
+pub fn load_or_create(_path: &Path) -> Config {
+    unimplemented!()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tmp(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("shura-test-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        dir.join("config.json")
+    }
+
+    #[test]
+    fn missing_file_creates_defaults() {
+        let p = tmp("missing");
+        let c = load_or_create(&p);
+        assert_eq!(c, Config::default());
+        assert_eq!(c.port, 47821);
+        assert_eq!(c.limit_threshold, 80.0);
+        assert_eq!(c.peek_seconds, 4);
+        assert!(p.exists());
+    }
+
+    #[test]
+    fn partial_json_fills_defaults() {
+        let p = tmp("partial");
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(&p, r#"{"city":"Kazan"}"#).unwrap();
+        let c = load_or_create(&p);
+        assert_eq!(c.city, "Kazan");
+        assert_eq!(c.port, 47821);
+    }
+
+    #[test]
+    fn broken_json_returns_defaults_without_overwrite() {
+        let p = tmp("broken");
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(&p, "{oops").unwrap();
+        let c = load_or_create(&p);
+        assert_eq!(c, Config::default());
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "{oops");
+    }
+}

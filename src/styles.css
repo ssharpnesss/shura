@@ -1,0 +1,14 @@
+html,
+body {
+  margin: 0;
+  background: transparent;
+  overflow: hidden;
+}
+
+#island {
+  margin: 0 auto;
+  width: 180px;
+  height: 34px;
+  background: #0b0b0c;
+  border-radius: 0 0 18px 18px;
+}

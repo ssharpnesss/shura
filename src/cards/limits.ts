@@ -17,7 +17,7 @@ function row(label: string, w: LimitWindow | null, threshold: number): string {
 
 export function limits(s: State): string {
   const l = s.limits;
-  if (!l) return empty("Лимиты появятся после первого ответа Claude Code");
+  if (!l) return empty(s.limits_error ?? "Загружаю лимиты…");
   return `
     <div class="title">Лимиты Claude</div>
     ${row("5 часов", l.five_hour, s.threshold)}

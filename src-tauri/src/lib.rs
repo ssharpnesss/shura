@@ -4,6 +4,7 @@ pub mod github;
 pub mod media;
 pub mod peek;
 pub mod server;
+pub mod usage;
 pub mod weather;
 pub mod winapi;
 
@@ -27,6 +28,7 @@ struct UiState {
     github: Polled<github::Calendar>,
     media: MediaState,
     limits: Option<Limits>,
+    limits_error: Option<String>,
     sessions: Vec<claude::Session>,
     threshold: f64,
 }
@@ -35,6 +37,8 @@ struct Shared {
     cfg: Mutex<Config>,
     /// Wakes the weather and GitHub pollers after settings change.
     wake: Mutex<Vec<Sender<()>>>,
+    /// Wakes the Claude limits poller (after each answer).
+    usage_wake: Mutex<Option<Sender<()>>>,
     ui: Mutex<UiState>,
     sessions: Mutex<Sessions>,
     alert: Mutex<LimitAlert>,
@@ -172,17 +176,19 @@ fn spawn_claude(app: AppHandle, port: u16) {
                 server::ClaudeMsg::Statusline(body) => {
                     let _ = std::fs::write(config::dir().join("last-statusline.json"), &body);
                     let Some(l) = claude::parse_statusline(&body) else { continue };
-                    if sh.alert.lock().unwrap().check(&l) {
-                        push_peek(&app, PeekReason::Limit);
-                    }
-                    let mut ui = sh.ui.lock().unwrap();
-                    if ui.limits.as_ref() == Some(&l) {
+                    // The statusLine may carry no windows (e.g. API key users): keep what we have.
+                    if l.five_hour.is_none() && l.seven_day.is_none() {
                         continue;
                     }
-                    ui.limits = Some(l);
+                    apply_limits(&app, l);
                 }
                 server::ClaudeMsg::Hook(body) => {
                     if let Some(r) = sh.sessions.lock().unwrap().apply(&body, now()) {
+                        if matches!(r, PeekReason::SessionDone(_)) {
+                            if let Some(w) = sh.usage_wake.lock().unwrap().as_ref() {
+                                let _ = w.send(());
+                            }
+                        }
                         push_peek(&app, r);
                     }
                 }
@@ -192,16 +198,33 @@ fn spawn_claude(app: AppHandle, port: u16) {
     });
 }
 
+/// New limits from any source: alert on crossing the threshold, then store.
+fn apply_limits(app: &AppHandle, l: Limits) {
+    let sh = app.state::<Shared>();
+    if sh.alert.lock().unwrap().check(&l) {
+        push_peek(app, PeekReason::Limit);
+    }
+    let mut ui = sh.ui.lock().unwrap();
+    ui.limits = Some(l);
+    ui.limits_error = None;
+}
+
 /// Runs `tick` now, then again after `ok_wait`/`err_wait`, or right away when woken.
-fn spawn_poller(app: &AppHandle, ok_wait: u64, err_wait: u64, tick: impl Fn(&AppHandle) -> bool + Send + 'static) {
+fn spawn_poller(
+    app: &AppHandle,
+    ok_wait: u64,
+    err_wait: u64,
+    tick: impl Fn(&AppHandle) -> bool + Send + 'static,
+) -> Sender<()> {
     let (tx, rx) = channel();
-    app.state::<Shared>().wake.lock().unwrap().push(tx);
+    app.state::<Shared>().wake.lock().unwrap().push(tx.clone());
     let a = app.clone();
     std::thread::spawn(move || loop {
         let ok = tick(&a);
         emit_state(&a);
         let _ = rx.recv_timeout(Duration::from_secs(if ok { ok_wait } else { err_wait }));
     });
+    tx
 }
 
 fn spawn_pollers(app: &AppHandle) {
@@ -219,6 +242,17 @@ fn spawn_pollers(app: &AppHandle) {
         a.state::<Shared>().ui.lock().unwrap().github.update(r);
         ok
     });
+    let usage = spawn_poller(app, 120, 300, |a| match usage::fetch() {
+        Ok(l) => {
+            apply_limits(a, l);
+            true
+        }
+        Err(e) => {
+            a.state::<Shared>().ui.lock().unwrap().limits_error = Some(e);
+            false
+        }
+    });
+    *app.state::<Shared>().usage_wake.lock().unwrap() = Some(usage);
     let a = app.clone();
     media::spawn(move |m, changed| {
         if changed {
@@ -315,6 +349,7 @@ pub fn run() {
             hit: Mutex::new(Rect::default()),
             cfg: Mutex::new(cfg),
             wake: Mutex::new(vec![]),
+            usage_wake: Mutex::new(None),
         })
         .invoke_handler(tauri::generate_handler![
             get_state,

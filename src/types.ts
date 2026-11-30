@@ -57,6 +57,7 @@ export interface State {
   github: Polled<Calendar>;
   media: Media;
   limits: Limits | null;
+  limits_error: string | null;
   sessions: Session[];
   threshold: number;
 }

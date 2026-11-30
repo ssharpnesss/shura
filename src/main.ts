@@ -1,2 +1,42 @@
-const root = document.getElementById("island")!;
-root.className = "pill";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { Island } from "./island";
+import type { Peek, State } from "./types";
+
+const island = new Island(
+  document.getElementById("island")!,
+  (rect) => invoke("set_hit_rect", { rect }).catch(() => {}),
+  (cmd) => invoke("media_control", { cmd }).catch(() => {}),
+);
+
+listen<State>("state", (e) => island.setState(e.payload));
+listen<boolean>("hover", (e) => island.setHover(e.payload));
+listen<Peek>("peek", (e) => island.peek(e.payload.card, e.payload.seconds));
+invoke<State>("get_state").then((s) => island.setState(s)).catch(() => {});
+
+// Dev only: render sample data without the Rust side.
+if (import.meta.env.DEV) {
+  (window as any).__fake = () => {
+    const t = Math.floor(Date.now() / 1000);
+    island.setState({
+      weather: { value: { temp: -5.9, code: 3, min: -6.2, max: -3.1 }, error: null },
+      github: {
+        value: {
+          total: 333,
+          weeks: Array.from({ length: 53 }, (_, i) => Array.from({ length: 7 }, (_, j) => ((i * 7 + j) * 37) % 11 > 6 ? ((i + j) % 4) + 1 : 0)),
+          current_streak: 6,
+          longest_streak: 11,
+        },
+        error: null,
+      },
+      media: { title: "Billie Jean (Long Version)", artist: "Michael Jackson", playing: true, art: null },
+      limits: { five_hour: { used_percentage: 62.4, resets_at: t + 6500 }, seven_day: { used_percentage: 83, resets_at: t + 300000 } },
+      sessions: [
+        { id: "a", cwd: "C:\\Users\\me\\Desktop\\shura", status: "WaitingUser", started: t - 1500, last_event: t },
+        { id: "b", cwd: "C:\\code\\bot", status: "Working", started: t - 300, last_event: t },
+      ],
+      threshold: 80,
+    });
+  };
+  (window as any).__island = island;
+}

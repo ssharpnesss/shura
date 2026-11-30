@@ -17,5 +17,7 @@ serde_json = "1"
 tiny_http = "0.12"
 ureq = { version = "2", features = ["json"] }
 base64 = "0.22"
-windows = { version = "0.62", features = ["Foundation", "Media_Control", "Storage_Streams", "Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
-chrono ={ version = "0.4", default-features = false, features = ["std", "clock"] }
+windows = { version = "0.62", features = ["Foundation", "Media_Control", "Storage_Streams", "Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading"] }
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-single-instance = "2"

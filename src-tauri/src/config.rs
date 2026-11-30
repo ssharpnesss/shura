@@ -9,6 +9,8 @@ pub struct Config {
     pub port: u16,
     pub limit_threshold: f64,
     pub peek_seconds: u64,
+    /// Fullscreen apps the capsule stays visible over (process names).
+    pub show_over: Vec<String>,
 }
 
 impl Default for Config {
@@ -19,6 +21,7 @@ impl Default for Config {
             port: 47821,
             limit_threshold: 80.0,
             peek_seconds: 4,
+            show_over: ["Code.exe", "Cursor.exe", "WindowsTerminal.exe"].map(String::from).to_vec(),
         }
     }
 }
@@ -67,6 +70,7 @@ mod tests {
         assert_eq!(c.port, 47821);
         assert_eq!(c.limit_threshold, 80.0);
         assert_eq!(c.peek_seconds, 4);
+        assert!(c.show_over.contains(&"Code.exe".to_string()));
         assert!(p.exists());
     }
 

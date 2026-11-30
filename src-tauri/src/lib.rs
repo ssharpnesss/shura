@@ -7,17 +7,267 @@ pub mod server;
 pub mod weather;
 pub mod winapi;
 
-use tauri::{Manager, PhysicalPosition};
+use claude::{LimitAlert, Limits, PeekReason, SessionStatus, Sessions};
+use config::Config;
+use media::MediaState;
+use peek::PeekQueue;
+use serde::Serialize;
+use std::sync::mpsc::channel;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::TrayIconBuilder;
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, State as TState, WebviewWindow};
+use weather::{Polled, Weather};
+use winapi::Rect;
+
+#[derive(Clone, Serialize, Default)]
+struct UiState {
+    weather: Polled<Weather>,
+    github: Polled<github::Calendar>,
+    media: MediaState,
+    limits: Option<Limits>,
+    sessions: Vec<claude::Session>,
+    threshold: f64,
+}
+
+struct Shared {
+    cfg: Config,
+    ui: Mutex<UiState>,
+    sessions: Mutex<Sessions>,
+    alert: Mutex<LimitAlert>,
+    peeks: Mutex<PeekQueue>,
+    hit: Mutex<Rect>,
+}
+
+#[derive(Clone, Serialize)]
+struct Peek {
+    card: &'static str,
+    seconds: u64,
+}
+
+fn now() -> i64 {
+    chrono::Utc::now().timestamp()
+}
+
+fn emit_state(app: &AppHandle) {
+    let sh = app.state::<Shared>();
+    let mut ui = sh.ui.lock().unwrap();
+    ui.sessions = sh.sessions.lock().unwrap().list();
+    let _ = app.emit("state", ui.clone());
+}
+
+fn push_peek(app: &AppHandle, r: PeekReason) {
+    app.state::<Shared>().peeks.lock().unwrap().push(r);
+}
+
+fn card_for(r: &PeekReason) -> &'static str {
+    match r {
+        PeekReason::SessionDone(_) | PeekReason::SessionPermission(_) => "sessions",
+        PeekReason::Limit => "limits",
+        PeekReason::Track => "music",
+    }
+}
+
+#[tauri::command]
+fn get_state(sh: TState<Shared>) -> UiState {
+    let mut ui = sh.ui.lock().unwrap().clone();
+    ui.sessions = sh.sessions.lock().unwrap().list();
+    ui
+}
+
+#[tauri::command]
+fn set_hit_rect(rect: Rect, sh: TState<Shared>) {
+    *sh.hit.lock().unwrap() = rect;
+}
+
+#[tauri::command]
+fn media_control(cmd: String) {
+    std::thread::spawn(move || media::control(&cmd));
+}
+
+/// Claude Code statusLine payloads and hook events.
+fn spawn_claude(app: AppHandle, port: u16) {
+    let (tx, rx) = channel();
+    if let Err(e) = server::spawn(port, tx) {
+        eprintln!("shura: порт {port} занят ({e}), данные Claude Code не придут");
+        return;
+    }
+    std::thread::spawn(move || {
+        for msg in rx {
+            let sh = app.state::<Shared>();
+            match msg {
+                server::ClaudeMsg::Statusline(body) => {
+                    let _ = std::fs::write(config::dir().join("last-statusline.json"), &body);
+                    let Some(l) = claude::parse_statusline(&body) else { continue };
+                    if sh.alert.lock().unwrap().check(&l) {
+                        push_peek(&app, PeekReason::Limit);
+                    }
+                    let mut ui = sh.ui.lock().unwrap();
+                    if ui.limits.as_ref() == Some(&l) {
+                        continue;
+                    }
+                    ui.limits = Some(l);
+                }
+                server::ClaudeMsg::Hook(body) => {
+                    if let Some(r) = sh.sessions.lock().unwrap().apply(&body, now()) {
+                        push_peek(&app, r);
+                    }
+                }
+            }
+            emit_state(&app);
+        }
+    });
+}
+
+fn spawn_pollers(app: &AppHandle) {
+    let cfg = app.state::<Shared>().cfg.clone();
+    let a = app.clone();
+    let city = cfg.city.clone();
+    std::thread::spawn(move || loop {
+        let r = weather::fetch(&city);
+        let ok = r.is_ok();
+        a.state::<Shared>().ui.lock().unwrap().weather.update(r);
+        emit_state(&a);
+        std::thread::sleep(Duration::from_secs(if ok { 15 * 60 } else { 60 }));
+    });
+    let a = app.clone();
+    std::thread::spawn(move || loop {
+        let r = github::fetch(cfg.github_login.as_deref());
+        let ok = r.is_ok();
+        a.state::<Shared>().ui.lock().unwrap().github.update(r);
+        emit_state(&a);
+        std::thread::sleep(Duration::from_secs(if ok { 30 * 60 } else { 120 }));
+    });
+    let a = app.clone();
+    media::spawn(move |m, changed| {
+        if changed {
+            push_peek(&a, PeekReason::Track);
+        }
+        a.state::<Shared>().ui.lock().unwrap().media = m;
+        emit_state(&a);
+    });
+}
+
+/// Cursor hit-testing (50 ms), fullscreen hiding and peeks (1 s), session pruning (60 s).
+fn spawn_window_loop(app: AppHandle, win: WebviewWindow) {
+    std::thread::spawn(move || {
+        let peek_len = Duration::from_secs(app.state::<Shared>().cfg.peek_seconds);
+        let mut hovered = false;
+        let mut fullscreen = false;
+        let mut peek_until = Instant::now();
+        let mut tick: u64 = 0;
+        let _ = win.set_ignore_cursor_events(true);
+        loop {
+            std::thread::sleep(Duration::from_millis(50));
+            tick += 1;
+            let sh = app.state::<Shared>();
+
+            if !fullscreen {
+                if let (Some(c), Ok(pos), Ok(scale)) = (winapi::cursor_pos(), win.outer_position(), win.scale_factor()) {
+                    let inside = winapi::hit(*sh.hit.lock().unwrap(), scale, (pos.x, pos.y), c);
+                    if inside != hovered {
+                        hovered = inside;
+                        let _ = win.set_ignore_cursor_events(!inside);
+                        let _ = app.emit("hover", inside);
+                    }
+                }
+            }
+
+            if tick % 20 == 0 {
+                let fs = winapi::should_hide(
+                    winapi::is_fullscreen_foreground(),
+                    winapi::foreground_exe().as_deref(),
+                    &sh.cfg.show_over,
+                );
+                if fs != fullscreen {
+                    fullscreen = fs;
+                    if let Ok(h) = win.hwnd() {
+                        winapi::set_visible(h.0, !fs);
+                    }
+                }
+                if Instant::now() >= peek_until {
+                    let sessions = sh.sessions.lock().unwrap();
+                    let valid = |r: &PeekReason| match r {
+                        PeekReason::SessionDone(id) => sessions.get(id).is_some_and(|s| s.status == SessionStatus::WaitingUser),
+                        PeekReason::SessionPermission(id) => sessions.get(id).is_some_and(|s| s.status == SessionStatus::WaitingPermission),
+                        PeekReason::Limit | PeekReason::Track => true,
+                    };
+                    let next = sh.peeks.lock().unwrap().pop_ready(fullscreen, valid);
+                    drop(sessions);
+                    if let Some(r) = next {
+                        peek_until = Instant::now() + peek_len;
+                        let _ = app.emit("peek", Peek { card: card_for(&r), seconds: peek_len.as_secs() });
+                    }
+                }
+            }
+
+            if tick % 1200 == 0 {
+                sh.sessions.lock().unwrap().prune(now());
+                emit_state(&app);
+            }
+        }
+    });
+}
+
+fn place(win: &WebviewWindow) -> tauri::Result<()> {
+    if let Some(mon) = win.primary_monitor()? {
+        let size = win.outer_size()?;
+        let x = mon.position().x + (mon.size().width as i32 - size.width as i32) / 2;
+        win.set_position(PhysicalPosition::new(x, mon.position().y))?;
+    }
+    Ok(())
+}
 
 pub fn run() {
+    let cfg = config::load_or_create(&config::default_path());
+    let threshold = cfg.limit_threshold;
+    let port = cfg.port;
     tauri::Builder::default()
-        .setup(|app| {
+        // Must be first: a second launch just exits.
+        .plugin(tauri_plugin_single_instance::init(|_, _, _| {}))
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
+        .manage(Shared {
+            alert: Mutex::new(LimitAlert::new(threshold)),
+            ui: Mutex::new(UiState { threshold, ..Default::default() }),
+            sessions: Mutex::new(Sessions::default()),
+            peeks: Mutex::new(PeekQueue::default()),
+            hit: Mutex::new(Rect::default()),
+            cfg,
+        })
+        .invoke_handler(tauri::generate_handler![get_state, set_hit_rect, media_control])
+        .setup(move |app| {
             let win = app.get_webview_window("island").expect("island window");
-            if let Some(mon) = win.primary_monitor()? {
-                let size = win.outer_size()?;
-                let x = mon.position().x + (mon.size().width as i32 - size.width as i32) / 2;
-                win.set_position(PhysicalPosition::new(x, mon.position().y))?;
+            place(&win)?;
+            if let Ok(hwnd) = win.hwnd() {
+                winapi::make_noactivate(hwnd.0);
             }
+
+            let quit = MenuItem::with_id(app, "quit", "Выход", true, None::<&str>)?;
+            TrayIconBuilder::new()
+                .icon(app.default_window_icon().unwrap().clone())
+                .tooltip("shura")
+                .menu(&Menu::with_items(app, &[&quit])?)
+                .on_menu_event(|app, e| {
+                    if e.id() == "quit" {
+                        app.exit(0);
+                    }
+                })
+                .build(app)?;
+
+            #[cfg(not(debug_assertions))]
+            {
+                use tauri_plugin_autostart::ManagerExt;
+                let al = app.autolaunch();
+                if !al.is_enabled().unwrap_or(true) {
+                    let _ = al.enable();
+                }
+            }
+
+            let handle = app.handle().clone();
+            spawn_claude(handle.clone(), port);
+            spawn_pollers(&handle);
+            spawn_window_loop(handle, win);
             Ok(())
         })
         .run(tauri::generate_context!())

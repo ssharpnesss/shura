@@ -57,28 +57,29 @@ fn manager() -> windows::core::Result<Manager> {
 pub fn spawn(on_change: impl Fn(MediaState, bool) + Send + 'static) {
     std::thread::spawn(move || {
         let Ok(mgr) = manager() else { return };
-        let (tx, rx) = channel::<()>();
-        let poke = |tx: &Sender<()>| {
+        // The message says whether track properties (and so maybe the cover) changed.
+        let (tx, rx) = channel::<bool>();
+        let poke = |tx: &Sender<bool>, props: bool| {
             let tx = tx.clone();
             move || {
-                let _ = tx.send(());
+                let _ = tx.send(props);
                 Ok(())
             }
         };
-        let f = poke(&tx);
+        let f = poke(&tx, true);
         let _ = mgr.CurrentSessionChanged(&TypedEventHandler::new(move |_, _| f()));
-        let _ = tx.send(());
+        let _ = tx.send(true);
 
         let mut watched: Option<Session> = None;
         let mut last = (String::new(), String::new());
         let mut last_art: Option<String> = None;
-        while rx.recv().is_ok() {
+        while let Ok(props) = rx.recv() {
             let cur = mgr.GetCurrentSession().ok();
             if cur != watched {
                 if let Some(s) = &cur {
-                    let f = poke(&tx);
+                    let f = poke(&tx, true);
                     let _ = s.MediaPropertiesChanged(&TypedEventHandler::new(move |_, _| f()));
-                    let f = poke(&tx);
+                    let f = poke(&tx, false);
                     let _ = s.PlaybackInfoChanged(&TypedEventHandler::new(move |_, _| f()));
                 }
                 watched = cur.clone();
@@ -89,7 +90,8 @@ pub fn spawn(on_change: impl Fn(MediaState, bool) + Send + 'static) {
             };
             let Ok(mut st) = read_state(s, false) else { continue };
             let changed = track_changed(&last, &st);
-            if changed || last_art.is_none() {
+            // Players often publish the cover a moment after the title.
+            if props || changed {
                 last_art = read_state(s, true).ok().and_then(|x| x.art);
             }
             st.art = last_art.clone();

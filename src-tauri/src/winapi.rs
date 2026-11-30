@@ -21,6 +21,31 @@ pub fn is_fullscreen_state(v: i32) -> bool {
     matches!(v, 2..=4)
 }
 
+/// Hide over fullscreen apps, except work apps the owner listed (`show_over`).
+pub fn should_hide(fullscreen: bool, exe: Option<&str>, show_over: &[String]) -> bool {
+    fullscreen && !exe.is_some_and(|e| show_over.iter().any(|a| a.eq_ignore_ascii_case(e)))
+}
+
+/// Process name of the foreground window, e.g. `Code.exe`.
+pub fn foreground_exe() -> Option<String> {
+    use windows::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    unsafe {
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid));
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buf = [0u16; 512];
+        let mut len = buf.len() as u32;
+        let r = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, windows::core::PWSTR(buf.as_mut_ptr()), &mut len);
+        let _ = windows::Win32::Foundation::CloseHandle(h);
+        r.ok()?;
+        let path = String::from_utf16_lossy(&buf[..len as usize]);
+        path.rsplit('\\').next().map(String::from)
+    }
+}
+
 use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::UI::Shell::SHQueryUserNotificationState;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -34,6 +59,14 @@ pub fn make_noactivate(hwnd: *mut std::ffi::c_void) {
     unsafe {
         let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
         SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | (WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0) as isize);
+    }
+}
+
+/// Show or hide without activating the window.
+pub fn set_visible(hwnd: *mut std::ffi::c_void, visible: bool) {
+    use windows::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE, SW_SHOWNOACTIVATE};
+    unsafe {
+        let _ = ShowWindow(HWND(hwnd), if visible { SW_SHOWNOACTIVATE } else { SW_HIDE });
     }
 }
 
@@ -70,6 +103,20 @@ mod tests {
         assert!(hit(R, 1.25, (0, 0), (240, 20)));
         assert!(!hit(R, 1.25, (0, 0), (235, 20)));
         assert!(!hit(R, 1.25, (0, 0), (240, 43)));
+    }
+
+    #[test]
+    fn hide_for_fullscreen_game() {
+        let allow = vec!["Code.exe".to_string()];
+        assert!(should_hide(true, Some("game.exe"), &allow));
+        assert!(should_hide(true, None, &allow));
+    }
+
+    #[test]
+    fn keep_over_allowed_fullscreen_app() {
+        let allow = vec!["Code.exe".to_string()];
+        assert!(!should_hide(true, Some("code.EXE"), &allow));
+        assert!(!should_hide(false, Some("game.exe"), &allow));
     }
 
     #[test]

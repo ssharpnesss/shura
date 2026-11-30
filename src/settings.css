@@ -1,0 +1,128 @@
+:root {
+  --bg: #0b0b0c;
+  --panel: #141416;
+  --line: #26262a;
+  --text: #f2f2f2;
+  --muted: #8e8e93;
+  --accent: #39d353;
+  --error: #ff6b6b;
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-size: 13px;
+  color: var(--text);
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+}
+
+form {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+}
+
+section {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--panel);
+}
+
+h2 {
+  margin: 0 0 2px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+label {
+  display: grid;
+  gap: 4px;
+  color: #c9c9ce;
+}
+
+label:has(.unit) {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+
+label.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.unit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.unit input {
+  width: 64px;
+}
+
+input:not([type="checkbox"]) {
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+input:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+input[type="checkbox"] {
+  accent-color: var(--accent);
+}
+
+.hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+code {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+button {
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #1c1c1f;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #04130a;
+  font-weight: 600;
+}
+
+footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+#status.error {
+  color: var(--error);
+}

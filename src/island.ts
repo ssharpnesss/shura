@@ -40,8 +40,9 @@ export class Island {
     private root: HTMLElement,
     private onRect: (r: Rect) => void,
     private onMedia: (cmd: string) => void,
+    private onSettings: () => void,
   ) {
-    root.innerHTML = `<div class="compact"></div><div class="full"><div class="card"></div><div class="dots"></div></div>`;
+    root.innerHTML = `<div class="compact"></div><div class="full"><div class="card"></div><div class="dots"></div><button class="gear" aria-label="Настройки">⚙</button></div>`;
     this.live = new Live(() => this.layout());
     root.prepend(this.live.el);
     root.addEventListener("wheel", (e) => this.step(e.deltaY > 0 ? 1 : -1), { passive: true });
@@ -49,6 +50,7 @@ export class Island {
       const t = e.target as HTMLElement;
       const dot = t.closest<HTMLElement>("[data-card]");
       if (dot) this.show(dot.dataset.card as CardId);
+      if (t.closest(".gear")) this.onSettings();
       const m = t.closest<HTMLElement>("[data-media]");
       if (m) this.onMedia(m.dataset.media!);
     });

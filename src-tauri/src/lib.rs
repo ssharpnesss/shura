@@ -12,7 +12,7 @@ use config::Config;
 use media::MediaState;
 use peek::PeekQueue;
 use serde::Serialize;
-use std::sync::mpsc::channel;
+use std::sync::mpsc::{channel, Sender};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::menu::{Menu, MenuItem};
@@ -32,7 +32,9 @@ struct UiState {
 }
 
 struct Shared {
-    cfg: Config,
+    cfg: Mutex<Config>,
+    /// Wakes the weather and GitHub pollers after settings change.
+    wake: Mutex<Vec<Sender<()>>>,
     ui: Mutex<UiState>,
     sessions: Mutex<Sessions>,
     alert: Mutex<LimitAlert>,
@@ -86,6 +88,76 @@ fn media_control(cmd: String) {
     std::thread::spawn(move || media::control(&cmd));
 }
 
+#[tauri::command]
+fn get_config(sh: TState<Shared>) -> Config {
+    sh.cfg.lock().unwrap().clone()
+}
+
+/// Validates and saves settings, then applies them without a restart (except the port).
+#[tauri::command]
+async fn save_config(cfg: Config, app: AppHandle) -> Result<(), String> {
+    cfg.validate()?;
+    let city = cfg.city.clone();
+    tauri::async_runtime::spawn_blocking(move || weather::find_city(&city))
+        .await
+        .map_err(|e| e.to_string())??;
+    config::save(&config::default_path(), &cfg)?;
+    let sh = app.state::<Shared>();
+    sh.alert.lock().unwrap().threshold = cfg.limit_threshold;
+    sh.ui.lock().unwrap().threshold = cfg.limit_threshold;
+    *sh.cfg.lock().unwrap() = cfg;
+    for w in sh.wake.lock().unwrap().iter() {
+        let _ = w.send(());
+    }
+    emit_state(&app);
+    Ok(())
+}
+
+/// Runs `shura-hook install` from next to the app.
+#[tauri::command]
+async fn install_claude() -> Result<String, String> {
+    use std::os::windows::process::CommandExt;
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let hook = exe.with_file_name("shura-hook.exe");
+    let out = std::process::Command::new(&hook)
+        .arg("install")
+        .creation_flags(0x0800_0000)
+        .output()
+        .map_err(|e| format!("Не нашёл {}: {e}", hook.display()))?;
+    let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if out.status.success() {
+        Ok(text)
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+    }
+}
+
+#[tauri::command]
+fn get_autostart(app: AppHandle) -> bool {
+    use tauri_plugin_autostart::ManagerExt;
+    app.autolaunch().is_enabled().unwrap_or(false)
+}
+
+#[tauri::command]
+fn set_autostart(on: bool, app: AppHandle) -> Result<(), String> {
+    use tauri_plugin_autostart::ManagerExt;
+    let al = app.autolaunch();
+    if on { al.enable() } else { al.disable() }.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn show_settings(app: AppHandle) {
+    open_settings(&app);
+}
+
+fn open_settings(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("settings") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+}
+
 /// Claude Code statusLine payloads and hook events.
 fn spawn_claude(app: AppHandle, port: u16) {
     let (tx, rx) = channel();
@@ -120,24 +192,32 @@ fn spawn_claude(app: AppHandle, port: u16) {
     });
 }
 
-fn spawn_pollers(app: &AppHandle) {
-    let cfg = app.state::<Shared>().cfg.clone();
+/// Runs `tick` now, then again after `ok_wait`/`err_wait`, or right away when woken.
+fn spawn_poller(app: &AppHandle, ok_wait: u64, err_wait: u64, tick: impl Fn(&AppHandle) -> bool + Send + 'static) {
+    let (tx, rx) = channel();
+    app.state::<Shared>().wake.lock().unwrap().push(tx);
     let a = app.clone();
-    let city = cfg.city.clone();
     std::thread::spawn(move || loop {
+        let ok = tick(&a);
+        emit_state(&a);
+        let _ = rx.recv_timeout(Duration::from_secs(if ok { ok_wait } else { err_wait }));
+    });
+}
+
+fn spawn_pollers(app: &AppHandle) {
+    spawn_poller(app, 15 * 60, 60, |a| {
+        let city = a.state::<Shared>().cfg.lock().unwrap().city.clone();
         let r = weather::fetch(&city);
         let ok = r.is_ok();
         a.state::<Shared>().ui.lock().unwrap().weather.update(r);
-        emit_state(&a);
-        std::thread::sleep(Duration::from_secs(if ok { 15 * 60 } else { 60 }));
+        ok
     });
-    let a = app.clone();
-    std::thread::spawn(move || loop {
-        let r = github::fetch(cfg.github_login.as_deref());
+    spawn_poller(app, 30 * 60, 120, |a| {
+        let login = a.state::<Shared>().cfg.lock().unwrap().github_login.clone();
+        let r = github::fetch(login.as_deref().filter(|l| !l.trim().is_empty()));
         let ok = r.is_ok();
         a.state::<Shared>().ui.lock().unwrap().github.update(r);
-        emit_state(&a);
-        std::thread::sleep(Duration::from_secs(if ok { 30 * 60 } else { 120 }));
+        ok
     });
     let a = app.clone();
     media::spawn(move |m, changed| {
@@ -152,7 +232,6 @@ fn spawn_pollers(app: &AppHandle) {
 /// Cursor hit-testing (50 ms), fullscreen hiding and peeks (1 s), session pruning (60 s).
 fn spawn_window_loop(app: AppHandle, win: WebviewWindow) {
     std::thread::spawn(move || {
-        let peek_len = Duration::from_secs(app.state::<Shared>().cfg.peek_seconds);
         let mut hovered = false;
         let mut fullscreen = false;
         let mut peek_until = Instant::now();
@@ -178,7 +257,7 @@ fn spawn_window_loop(app: AppHandle, win: WebviewWindow) {
                 let fs = winapi::should_hide(
                     winapi::is_fullscreen_foreground(),
                     winapi::foreground_exe().as_deref(),
-                    &sh.cfg.show_over,
+                    &sh.cfg.lock().unwrap().show_over,
                 );
                 if fs != fullscreen {
                     fullscreen = fs;
@@ -196,6 +275,7 @@ fn spawn_window_loop(app: AppHandle, win: WebviewWindow) {
                     let next = sh.peeks.lock().unwrap().pop_ready(fullscreen, valid);
                     drop(sessions);
                     if let Some(r) = next {
+                        let peek_len = Duration::from_secs(sh.cfg.lock().unwrap().peek_seconds);
                         peek_until = Instant::now() + peek_len;
                         let _ = app.emit("peek", Peek { card: card_for(&r), seconds: peek_len.as_secs() });
                     }
@@ -233,9 +313,20 @@ pub fn run() {
             sessions: Mutex::new(Sessions::default()),
             peeks: Mutex::new(PeekQueue::default()),
             hit: Mutex::new(Rect::default()),
-            cfg,
+            cfg: Mutex::new(cfg),
+            wake: Mutex::new(vec![]),
         })
-        .invoke_handler(tauri::generate_handler![get_state, set_hit_rect, media_control])
+        .invoke_handler(tauri::generate_handler![
+            get_state,
+            set_hit_rect,
+            media_control,
+            get_config,
+            save_config,
+            install_claude,
+            get_autostart,
+            set_autostart,
+            show_settings
+        ])
         .setup(move |app| {
             let win = app.get_webview_window("island").expect("island window");
             place(&win)?;
@@ -243,15 +334,16 @@ pub fn run() {
                 winapi::make_noactivate(hwnd.0);
             }
 
+            let settings = MenuItem::with_id(app, "settings", "Настройки", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Выход", true, None::<&str>)?;
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().unwrap().clone())
                 .tooltip("shura")
-                .menu(&Menu::with_items(app, &[&quit])?)
-                .on_menu_event(|app, e| {
-                    if e.id() == "quit" {
-                        app.exit(0);
-                    }
+                .menu(&Menu::with_items(app, &[&settings, &quit])?)
+                .on_menu_event(|app, e| match e.id().as_ref() {
+                    "settings" => open_settings(app),
+                    "quit" => app.exit(0),
+                    _ => {}
                 })
                 .build(app)?;
 
@@ -269,6 +361,15 @@ pub fn run() {
             spawn_pollers(&handle);
             spawn_window_loop(handle, win);
             Ok(())
+        })
+        .on_window_event(|w, e| {
+            // Closing settings only hides them.
+            if let tauri::WindowEvent::CloseRequested { api, .. } = e {
+                if w.label() == "settings" {
+                    api.prevent_close();
+                    let _ = w.hide();
+                }
+            }
         })
         .run(tauri::generate_context!())
         .expect("error while running shura");

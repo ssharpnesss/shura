@@ -52,9 +52,60 @@ pub fn load_or_create(path: &Path) -> Config {
     }
 }
 
+impl Config {
+    /// Checks values a person typed in the settings window.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.city.trim().is_empty() {
+            return Err("Укажи город".into());
+        }
+        if !(1.0..=100.0).contains(&self.limit_threshold) {
+            return Err("Порог лимита: от 1 до 100 %".into());
+        }
+        if !(1..=60).contains(&self.peek_seconds) {
+            return Err("Показ уведомления: от 1 до 60 секунд".into());
+        }
+        if self.port < 1024 {
+            return Err("Порт: от 1024 до 65535".into());
+        }
+        Ok(())
+    }
+}
+
+/// Writes the config, creating the folder if needed.
+pub fn save(path: &Path, c: &Config) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(path, serde_json::to_string_pretty(c).unwrap()).map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn save_then_load_roundtrip() {
+        let p = tmp("save");
+        let c = Config { city: "Казань".into(), github_login: Some("octocat".into()), ..Config::default() };
+        save(&p, &c).unwrap();
+        assert_eq!(load_or_create(&p), c);
+    }
+
+    #[test]
+    fn validate_ranges() {
+        assert!(Config::default().validate().is_ok());
+        let bad = |f: fn(&mut Config)| {
+            let mut c = Config::default();
+            f(&mut c);
+            c.validate().is_err()
+        };
+        assert!(bad(|c| c.city = "  ".into()));
+        assert!(bad(|c| c.limit_threshold = 0.0));
+        assert!(bad(|c| c.limit_threshold = 101.0));
+        assert!(bad(|c| c.peek_seconds = 0));
+        assert!(bad(|c| c.peek_seconds = 61));
+        assert!(bad(|c| c.port = 80));
+    }
 
     fn tmp(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("shura-test-{name}-{}", std::process::id()));

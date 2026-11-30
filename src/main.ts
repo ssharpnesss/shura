@@ -7,6 +7,7 @@ const island = new Island(
   document.getElementById("island")!,
   (rect) => invoke("set_hit_rect", { rect }).catch(() => {}),
   (cmd) => invoke("media_control", { cmd }).catch(() => {}),
+  () => invoke("show_settings").catch(() => {}),
 );
 
 listen<State>("state", (e) => island.setState(e.payload));

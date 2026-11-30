@@ -95,12 +95,17 @@ fn get(url: &str) -> Result<String, String> {
         .map_err(|_| NO_NETWORK.to_string())
 }
 
-pub fn fetch(city: &str) -> Result<Weather, String> {
+/// Coordinates of a city by name (any language Open-Meteo knows).
+pub fn find_city(city: &str) -> Result<(f64, f64), String> {
     let geo = get(&format!(
         "https://geocoding-api.open-meteo.com/v1/search?name={}&count=1",
-        urlencode(city)
+        urlencode(city.trim())
     ))?;
-    let (lat, lon) = parse_geocode(&geo).ok_or_else(|| format!("город «{city}» не найден"))?;
+    parse_geocode(&geo).ok_or_else(|| format!("Город «{}» не найден", city.trim()))
+}
+
+pub fn fetch(city: &str) -> Result<Weather, String> {
+    let (lat, lon) = find_city(city)?;
     let f = get(&format!(
         "https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,weather_code&daily=temperature_2m_min,temperature_2m_max&hourly=temperature_2m,weather_code&timezone=auto&forecast_days=2"
     ))?;

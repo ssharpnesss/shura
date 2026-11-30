@@ -563,3 +563,15 @@ button {
   :root { --morph: 0ms linear; }
   .ping, .session.Working .dot { animation: none; }
 }
+
+.gear {
+  position: absolute;
+  right: 14px;
+  bottom: 8px;
+  font-size: 13px;
+  color: #5c5c62;
+}
+
+.gear:hover {
+  color: var(--text);
+}

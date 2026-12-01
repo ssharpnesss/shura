@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { FRAMES, GRID, PALETTE, SPEED, frameAt, compactState, pixelScale } from "../src/shura.ts";
 import type { Session, SessionStatus } from "../src/types.ts";
 
-const STATES = ["Thinking", "Reading", "Editing", "Running", "Other", "Done", "Permission", "Limit", "Sleep"] as const;
+const STATES = ["Thinking", "Reading", "Editing", "Running", "Other", "Done", "Permission", "Limit", "Sleep", "Music"] as const;
 
 test("frames_are_rectangular", () => {
   for (const s of STATES)
@@ -44,13 +44,16 @@ const session = (status: SessionStatus): Session => ({
 });
 
 test("compactState_priority", () => {
-  assert.equal(compactState([], false), "Sleep");
-  assert.equal(compactState([], true), "Limit");
-  assert.equal(compactState([session("Working")], false), null);
-  assert.equal(compactState([session("Working")], true), null);
-  assert.equal(compactState([session("WaitingUser")], true), "Done");
-  assert.equal(compactState([session("WaitingUser"), session("WaitingPermission")], true), "Permission");
-  assert.equal(compactState([session("Working"), session("WaitingUser")], false), "Done");
+  assert.equal(compactState([], false, false), "Sleep");
+  assert.equal(compactState([], true, false), "Limit");
+  assert.equal(compactState([session("Working")], false, false), null);
+  assert.equal(compactState([session("Working")], true, false), null);
+  assert.equal(compactState([session("WaitingUser")], true, false), "Done");
+  assert.equal(compactState([session("WaitingUser"), session("WaitingPermission")], true, false), "Permission");
+  assert.equal(compactState([session("Working"), session("WaitingUser")], false, false), "Done");
+  assert.equal(compactState([], false, true), "Music");
+  assert.equal(compactState([], true, true), "Limit");
+  assert.equal(compactState([session("WaitingUser")], false, true), "Done");
 });
 
 test("pixelScale_fits_capsule_at_any_dpr", () => {

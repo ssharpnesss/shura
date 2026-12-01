@@ -1,6 +1,6 @@
 import type { ActKind, Session } from "./types";
 
-export type MascotState = ActKind | "Done" | "Permission" | "Limit" | "Sleep";
+export type MascotState = ActKind | "Done" | "Permission" | "Limit" | "Sleep" | "Music";
 
 export const GRID = { w: 22, h: 15 };
 
@@ -99,6 +99,20 @@ const CHECK: Sprite = [".....g", "....gg", "g..gg.", "gggg..", ".gg..."];
 const ALERT: Sprite = ["..rrr..", ".rrwrr.", "rrrwrrr", "rrrwrrr", "rrrrrrr", ".rrwrr.", "..rrr.."];
 const DOLLAR: Sprite = [".a.", "aaa", "a..", "aaa", "..a", "aaa", ".a."];
 const FIRE: Sprite = ["..r...", ".rar.r", "raaarr", ".aaaa."];
+const PHONES: Sprite = [
+  "..wwwwwwwwww..",
+  ".w..........w.",
+  "w............w",
+  "w............w",
+  "w............w",
+  "w............w",
+  "w............w",
+  "pp..........pp",
+  "pp..........pp",
+  "pp..........pp",
+  "pp..........pp",
+];
+const NOTE: Sprite = [".pp", ".p.", "pp.", "pp."];
 const Z: Sprite = ["lllll", "...l.", "..l..", ".l...", "lllll"];
 
 function place(base: Sprite, items: Place[]): Sprite {
@@ -122,7 +136,10 @@ function body({ face = "normal", flicker = false, top, parts = [] }: Opt): Sprit
 
 const EMPTY: Sprite = Array.from({ length: GRID.h }, () => ".".repeat(GRID.w));
 
-const scene = (o: Opt, props: Place[] = []): Sprite => place(EMPTY, [[body(o), 3, 0], ...props]);
+const scene = (o: Opt, props: Place[] = [], dy = 0): Sprite => place(EMPTY, [[body(o), 3 + dy, 0], ...props]);
+
+const listen = (dy: number, notes: [number, number][]): Sprite =>
+  scene({ face: "happy", flicker: dy !== 0 }, [[PHONES, 1 + dy, 0], ...notes.map(([r, c]): Place => [NOTE, r, c])], dy);
 
 export const FRAMES: Record<MascotState, Sprite[]> = {
   Thinking: [0, 1, 2, 3].map((n) => scene({ face: "squint", flicker: n % 2 === 1 }, [[BUBBLE(n), 0, 14]])),
@@ -158,6 +175,12 @@ export const FRAMES: Record<MascotState, Sprite[]> = {
       [DOLLAR, 4 - n, 16 + (n % 2) * 2],
     ]),
   ),
+  Music: [
+    listen(0, [[10, 15]]),
+    listen(-1, [[6, 17], [11, 15]]),
+    listen(0, [[2, 19], [7, 17]]),
+    listen(-1, [[0, 19], [8, 16]]),
+  ],
   Sleep: [
     scene({ face: "closed", top: LOW }, [[Z, 5, 14]]),
     scene({ face: "closed", top: LOW, flicker: true }, [[Z, 5, 14], [Z, 0, 17]]),
@@ -174,6 +197,7 @@ export const SPEED: Record<MascotState, number> = {
   Permission: 420,
   Limit: 320,
   Sleep: 900,
+  Music: 340,
 };
 
 export function frameAt(state: MascotState, tick: number): string[] {
@@ -181,11 +205,16 @@ export function frameAt(state: MascotState, tick: number): string[] {
   return f[tick % f.length];
 }
 
-export function compactState(sessions: Session[], hot: boolean): "Permission" | "Done" | "Limit" | "Sleep" | null {
+export function compactState(
+  sessions: Session[],
+  hot: boolean,
+  playing: boolean,
+): "Permission" | "Done" | "Limit" | "Music" | "Sleep" | null {
   if (sessions.some((s) => s.status === "WaitingPermission")) return "Permission";
   if (sessions.some((s) => s.status === "WaitingUser")) return "Done";
   if (sessions.length) return null;
-  return hot ? "Limit" : "Sleep";
+  if (hot) return "Limit";
+  return playing ? "Music" : "Sleep";
 }
 
 export function pixelScale(dpr: number): number {

@@ -119,7 +119,7 @@ export class Island {
   private render() {
     const s = this.state;
     if (!s) return;
-    const cs = compactState(s.sessions, hot(s));
+    const cs = compactState(s.sessions, hot(s), s.media.playing);
     this.root.querySelector(".compact")!.innerHTML = compact(s, cs !== null);
     this.miniOn = cs !== null;
     if (cs) {

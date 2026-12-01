@@ -4,9 +4,9 @@ import { limits } from "./cards/limits";
 import { music } from "./cards/music";
 import { github } from "./cards/github";
 import { weather } from "./cards/weather";
-import { esc } from "./cards/util";
 import { Live, liveSession } from "./live";
 import { renderHalftone } from "./cards/halftone";
+import { Mascot, compactState } from "./shura";
 
 export const CARDS: CardId[] = ["sessions", "limits", "music", "github", "weather"];
 const RENDER: Record<CardId, (s: State) => string> = { sessions, limits, music, github, weather };
@@ -35,6 +35,8 @@ export class Island {
   private state: State | null = null;
   private live: Live;
   private isLive = false;
+  private mini = new Mascot();
+  private miniOn = false;
 
   constructor(
     private root: HTMLElement,
@@ -107,6 +109,7 @@ export class Island {
     this.root.classList.toggle("is-live", live);
     if (live) this.live.start();
     else this.live.stop();
+    this.syncMini();
     this.root.style.width = `${size.w}px`;
     this.root.style.height = `${size.h}px`;
     const x = (document.documentElement.clientWidth - size.w) / 2;
@@ -116,7 +119,14 @@ export class Island {
   private render() {
     const s = this.state;
     if (!s) return;
-    this.root.querySelector(".compact")!.innerHTML = compact(s);
+    const cs = compactState(s.sessions, hot(s));
+    this.root.querySelector(".compact")!.innerHTML = compact(s, cs !== null);
+    this.miniOn = cs !== null;
+    if (cs) {
+      this.mini.set(cs);
+      this.root.querySelector(".mascot-slot")!.append(this.mini.el);
+    }
+    this.syncMini();
     this.root.querySelector(".card")!.innerHTML = RENDER[this.card](s);
     this.root.querySelector(".dots")!.innerHTML = CARDS.map(
       (c) => `<button data-card="${c}" class="${c === this.card ? "on" : ""}" aria-label="${NAMES[c]}"></button>`,
@@ -133,19 +143,23 @@ export class Island {
       this.layout();
     }
   }
+
+  private syncMini() {
+    if (this.miniOn && !this.expanded && !this.root.classList.contains("is-live")) this.mini.start();
+    else this.mini.stop();
+  }
 }
 
-function compact(s: State): string {
+function compact(s: State, mini: boolean): string {
   const m = s.media;
   const left = m.title
     ? m.art
       ? `<img class="mini-art${m.playing ? " playing" : ""}" src="${m.art}" alt="">`
       : `<span class="note">♪</span>`
     : "";
-  const waiting = s.sessions.some((x) => x.status !== "Working");
   const p = s.limits?.five_hour?.used_percentage;
   const right = p == null ? "" : `<span class="mini-pct">${Math.round(p)}%</span>`;
-  return `<span class="side">${left}</span>${waiting ? `<i class="ping" title="${esc("Claude ждёт")}"></i>` : ""}<span class="side">${right}</span>`;
+  return `<span class="side">${left}</span>${mini ? `<span class="mascot-slot"></span>` : ""}<span class="side">${right}</span>`;
 }
 
 let artCache: [string, string | null] = ["", null];
@@ -181,8 +195,11 @@ async function artColor(art: string | null): Promise<string | null> {
   return color;
 }
 
+function hot(s: State): boolean {
+  return [s.limits?.five_hour, s.limits?.seven_day].some((w) => w && w.used_percentage >= s.threshold);
+}
+
 function tone(s: State): string {
-  const hot = [s.limits?.five_hour, s.limits?.seven_day].some((w) => w && w.used_percentage >= s.threshold);
   const perm = s.sessions.some((x) => x.status === "WaitingPermission");
-  return hot || perm ? "warn" : "ok";
+  return hot(s) || perm ? "warn" : "ok";
 }

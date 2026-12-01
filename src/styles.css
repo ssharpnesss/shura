@@ -129,13 +129,10 @@ button {
   font-weight: 600;
 }
 
-.ping {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--g4);
-  animation: ping 1.6s ease-in-out infinite;
-}
+.mascot[data-state="Done"] { --px: var(--g4); }
+.mascot[data-state="Permission"] { --px: var(--amber); }
+.mascot[data-state="Limit"] { --px: #ff4d6d; }
+.mascot[data-state="Sleep"] { --px: #b49bff; }
 
 #island.is-live {
   border-radius: 0 0 22px 22px;
@@ -536,7 +533,7 @@ button {
 
 @media (prefers-reduced-motion: reduce) {
   :root { --morph: 0ms linear; }
-  .ping, .session.Working .dot { animation: none; }
+  .session.Working .dot { animation: none; }
 }
 
 .gear {

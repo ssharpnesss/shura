@@ -6,6 +6,10 @@ pub struct MediaState {
     pub artist: String,
     pub playing: bool,
     pub art: Option<String>,
+    pub position: f64,
+    pub duration: f64,
+    pub updated: i64,
+    pub app: String,
 }
 
 impl MediaState {
@@ -18,12 +22,36 @@ pub fn track_changed(last: &(String, String), new: &MediaState) -> bool {
     !new.title.is_empty() && (last.0 != new.title || last.1 != new.artist)
 }
 
+pub fn app_name(aumid: &str) -> String {
+    let l = aumid.to_lowercase();
+    if l.contains("yandex") {
+        return if l.contains("music") { "Яндекс Музыка" } else { "Яндекс Браузер" }.into();
+    }
+    let known = [
+        ("spotify", "Spotify"),
+        ("msedge", "Edge"),
+        ("chrome", "Chrome"),
+        ("308046b0af4a39cb", "Firefox"),
+        ("firefox", "Firefox"),
+        ("telegram", "Telegram"),
+        ("opera", "Opera"),
+    ];
+    if let Some((_, name)) = known.iter().find(|(k, _)| l.contains(k)) {
+        return name.to_string();
+    }
+    let file = aumid.rsplit(['\\', '/']).next().unwrap_or("");
+    let stem = if file.to_lowercase().ends_with(".exe") { &file[..file.len() - 4] } else { file };
+    let mut c = stem.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+}
+
 use std::sync::mpsc::{channel, Sender};
 use windows::Foundation::TypedEventHandler;
 use windows::Media::Control::{
     GlobalSystemMediaTransportControlsSession as Session,
     GlobalSystemMediaTransportControlsSessionManager as Manager,
     GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
+    GlobalSystemMediaTransportControlsSessionTimelineProperties as Timeline,
 };
 use windows::Storage::Streams::{DataReader, IRandomAccessStreamReference};
 
@@ -48,7 +76,27 @@ fn read_state(s: &Session, with_art: bool) -> windows::core::Result<MediaState> 
     let p = s.TryGetMediaPropertiesAsync()?.join()?;
     let playing = s.GetPlaybackInfo()?.PlaybackStatus()? == Status::Playing;
     let art = if with_art { p.Thumbnail().ok().and_then(|t| read_art(&t).ok()) } else { None };
-    Ok(MediaState { title: p.Title()?.to_string(), artist: p.Artist()?.to_string(), playing, art })
+    let app = s.SourceAppUserModelId().map(|a| app_name(&a.to_string())).unwrap_or_default();
+    let (position, duration, updated) = s.GetTimelineProperties().and_then(|t| timeline(&t)).unwrap_or_default();
+    Ok(MediaState {
+        title: p.Title()?.to_string(),
+        artist: p.Artist()?.to_string(),
+        playing,
+        art,
+        position,
+        duration,
+        updated,
+        app,
+    })
+}
+
+fn timeline(t: &Timeline) -> windows::core::Result<(f64, f64, i64)> {
+    let secs = |ticks: i64| ticks as f64 / 1e7;
+    let start = t.StartTime()?.Duration;
+    let position = secs(t.Position()?.Duration - start);
+    let duration = secs(t.EndTime()?.Duration - start);
+    let updated = (t.LastUpdatedTime()?.UniversalTime - 116_444_736_000_000_000) / 10_000;
+    Ok((position, duration, updated))
 }
 
 fn manager() -> windows::core::Result<Manager> {
@@ -81,6 +129,8 @@ pub fn spawn(on_change: impl Fn(MediaState, bool) + Send + 'static) {
                     let _ = s.MediaPropertiesChanged(&TypedEventHandler::new(move |_, _| f()));
                     let f = poke(&tx, false);
                     let _ = s.PlaybackInfoChanged(&TypedEventHandler::new(move |_, _| f()));
+                    let f = poke(&tx, false);
+                    let _ = s.TimelinePropertiesChanged(&TypedEventHandler::new(move |_, _| f()));
                 }
                 watched = cur.clone();
             }
@@ -160,5 +210,22 @@ mod tests {
     fn stopping_is_not_a_change() {
         let last = ("Song".to_string(), "Band".to_string());
         assert!(!track_changed(&last, &MediaState::empty()));
+    }
+
+    #[test]
+    fn app_name_known() {
+        assert_eq!(app_name("Spotify.exe"), "Spotify");
+        assert_eq!(app_name("Chrome"), "Chrome");
+        assert_eq!(app_name("MSEdge"), "Edge");
+        assert_eq!(app_name("308046B0AF4A39CB"), "Firefox");
+        assert_eq!(app_name("TelegramDesktop.TelegramDesktop_t4vj0pshhgkwm!Telegram.TelegramDesktop"), "Telegram");
+        assert_eq!(app_name("ru.Yandex.Music"), "Яндекс Музыка");
+    }
+
+    #[test]
+    fn app_name_fallback() {
+        assert_eq!(app_name("SomeApp.exe"), "SomeApp");
+        assert_eq!(app_name(r"C:\Apps\Foo\foo.exe"), "Foo");
+        assert_eq!(app_name(""), "");
     }
 }

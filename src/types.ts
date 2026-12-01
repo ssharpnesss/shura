@@ -25,6 +25,10 @@ export interface Media {
   artist: string;
   playing: boolean;
   art: string | null;
+  position: number;
+  duration: number;
+  updated: number;
+  app: string;
 }
 
 export interface LimitWindow {

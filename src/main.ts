@@ -31,7 +31,7 @@ if (import.meta.env.DEV) {
         },
         error: null,
       },
-      media: { title: "Billie Jean (Long Version)", artist: "Michael Jackson", playing: true, art: null },
+      media: { title: "Billie Jean (Long Version)", artist: "Michael Jackson", playing: true, art: null, position: 84, duration: 291, updated: Date.now(), app: "Spotify" },
       limits: { five_hour: { used_percentage: 62.4, resets_at: t + 6500 }, seven_day: { used_percentage: 83, resets_at: t + 300000 } },
       limits_error: null,
       sessions: [

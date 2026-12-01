@@ -7,6 +7,7 @@ import { weather } from "./cards/weather";
 import { Live, liveSession } from "./live";
 import { renderHalftone } from "./cards/halftone";
 import { Mascot, compactState } from "./shura";
+import { clock, progress } from "./cards/progress";
 
 export const CARDS: CardId[] = ["sessions", "limits", "music", "github", "weather"];
 const RENDER: Record<CardId, (s: State) => string> = { sessions, limits, music, github, weather };
@@ -37,6 +38,7 @@ export class Island {
   private isLive = false;
   private mini = new Mascot();
   private miniOn = false;
+  private progTimer = 0;
 
   constructor(
     private root: HTMLElement,
@@ -110,6 +112,7 @@ export class Island {
     if (live) this.live.start();
     else this.live.stop();
     this.syncMini();
+    this.syncProgress();
     this.root.style.width = `${size.w}px`;
     this.root.style.height = `${size.h}px`;
     const x = (document.documentElement.clientWidth - size.w) / 2;
@@ -136,12 +139,32 @@ export class Island {
     const canvas = this.root.querySelector<HTMLCanvasElement>(".halftone");
     if (canvas) renderHalftone(canvas, Number(canvas.dataset.code));
     artColor(s.media.art).then((c) => this.root.style.setProperty("--art", c ?? "#ff5f8f"));
+    this.syncProgress();
     const ls = liveSession(s.sessions);
     if (ls) this.live.update(ls);
     if (!!ls !== this.isLive) {
       this.isLive = !!ls;
       this.layout();
     }
+  }
+
+  private syncProgress() {
+    const m = this.state?.media;
+    const run = this.expanded && this.card === "music" && !!m?.playing && progress(m, Date.now()) !== null;
+    if (run && !this.progTimer) this.progTimer = window.setInterval(() => this.paintProgress(), 1000);
+    if (!run) {
+      clearInterval(this.progTimer);
+      this.progTimer = 0;
+    }
+  }
+
+  private paintProgress() {
+    const p = this.state && progress(this.state.media, Date.now());
+    const pos = this.root.querySelector(".prog .pos");
+    const bar = this.root.querySelector<HTMLElement>(".prog .bar div");
+    if (!p || !pos || !bar) return;
+    pos.textContent = clock(p.pos);
+    bar.style.width = `${(p.pos / p.dur) * 100}%`;
   }
 
   private syncMini() {

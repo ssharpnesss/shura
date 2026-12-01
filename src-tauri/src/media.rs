@@ -22,6 +22,11 @@ pub fn track_changed(last: &(String, String), new: &MediaState) -> bool {
     !new.title.is_empty() && (last.0 != new.title || last.1 != new.artist)
 }
 
+pub fn anchor(prev: Option<bool>, playing: bool, since: i64, updated: i64, now: i64) -> (i64, i64) {
+    let since = if playing && prev == Some(false) { now } else { since };
+    (since, updated.max(since))
+}
+
 pub fn app_name(aumid: &str) -> String {
     let l = aumid.to_lowercase();
     if l.contains("yandex") {
@@ -68,7 +73,8 @@ fn read_art(r: &IRandomAccessStreamReference) -> windows::core::Result<String> {
 
 pub fn data_url(mime: &str, bytes: &[u8]) -> String {
     use base64::Engine;
-    let mime = mime.split(',').next().map(str::trim).filter(|m| !m.is_empty()).unwrap_or("image/png");
+    let safe = |m: &&str| !m.is_empty() && m.chars().all(|c| c.is_ascii_alphanumeric() || "/+.-".contains(c));
+    let mime = mime.split(',').next().map(str::trim).filter(safe).unwrap_or("image/png");
     format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes))
 }
 
@@ -121,6 +127,8 @@ pub fn spawn(on_change: impl Fn(MediaState, bool) + Send + 'static) {
         let mut watched: Option<Session> = None;
         let mut last = (String::new(), String::new());
         let mut last_art: Option<String> = None;
+        let mut prev_playing: Option<bool> = None;
+        let mut since = 0i64;
         while let Ok(props) = rx.recv() {
             let cur = mgr.GetCurrentSession().ok();
             if cur != watched {
@@ -153,6 +161,12 @@ pub fn spawn(on_change: impl Fn(MediaState, bool) + Send + 'static) {
                 });
             }
             st.art = last_art.clone();
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as i64)
+                .unwrap_or_default();
+            (since, st.updated) = anchor(prev_playing, st.playing, since, st.updated, now);
+            prev_playing = Some(st.playing);
             if !st.title.is_empty() {
                 last = (st.title.clone(), st.artist.clone());
             }
@@ -227,5 +241,25 @@ mod tests {
         assert_eq!(app_name("SomeApp.exe"), "SomeApp");
         assert_eq!(app_name(r"C:\Apps\Foo\foo.exe"), "Foo");
         assert_eq!(app_name(""), "");
+    }
+
+    #[test]
+    fn resume_after_pause_anchors_to_resume_time() {
+        let (since, updated) = anchor(Some(false), true, 0, 1_000, 600_000);
+        assert_eq!((since, updated), (600_000, 600_000));
+    }
+
+    #[test]
+    fn first_sight_and_fresh_snapshot_keep_updated() {
+        assert_eq!(anchor(None, true, 0, 1_000, 600_000), (0, 1_000));
+        assert_eq!(anchor(Some(true), true, 600_000, 700_000, 710_000), (600_000, 700_000));
+        assert_eq!(anchor(Some(true), true, 600_000, 1_000, 710_000), (600_000, 600_000));
+    }
+
+    #[test]
+    fn data_url_rejects_unsafe_mime() {
+        assert_eq!(data_url("image/png\"onerror=x", b"hi"), "data:image/png;base64,aGk=");
+        assert_eq!(data_url("image/png')", b"hi"), "data:image/png;base64,aGk=");
+        assert_eq!(data_url("image/svg+xml", b"hi"), "data:image/svg+xml;base64,aGk=");
     }
 }

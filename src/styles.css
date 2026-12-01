@@ -202,24 +202,10 @@ button {
   filter: blur(4px);
 }
 
-.px {
-  display: grid;
-  grid-template-columns: repeat(3, 4px);
-  gap: 1px;
+.mascot {
+  display: block;
+  image-rendering: pixelated;
   filter: drop-shadow(0 0 3px var(--px)) drop-shadow(0 0 6px color-mix(in srgb, var(--px) 60%, transparent));
-}
-
-.px i {
-  width: 4px;
-  height: 4px;
-  border-radius: 1px;
-  background: var(--px);
-  opacity: 0.12;
-  transition: opacity 120ms ease;
-}
-
-.px i.on {
-  opacity: 1;
 }
 
 .full {

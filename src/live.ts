@@ -1,23 +1,21 @@
 import type { ActKind, Session } from "./types";
+import { Mascot } from "./shura";
 
-const COLORS: Record<ActKind, string[]> = {
-  Thinking: ["#ffb27a", "#ff8f8f"],
-  Reading: ["#7cc4ff"],
-  Editing: ["#39d353"],
-  Running: ["#c49bff"],
-  Other: ["#d0d0d6"],
+const COLORS: Record<ActKind, string> = {
+  Thinking: "#ffb27a",
+  Reading: "#7cc4ff",
+  Editing: "#39d353",
+  Running: "#c49bff",
+  Other: "#d0d0d6",
 };
-const TICK = 150;
 const SWAP = 140;
 
 export class Live {
   readonly el: HTMLElement;
-  private px: HTMLElement[];
+  private mascot = new Mascot();
   private lastText: HTMLElement;
   private lastMeta: HTMLElement;
   private act: HTMLElement;
-  private kind: ActKind = "Thinking";
-  private timer = 0;
   private shown = { action: "", last: "" };
   private reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -27,9 +25,9 @@ export class Live {
     this.el.innerHTML = `
       <div class="live-in">
         <div class="live-last"><span class="t"></span><span class="m"></span></div>
-        <div class="live-now"><span class="px">${"<i></i>".repeat(9)}</span><span class="act"></span></div>
+        <div class="live-now"><span class="slot"></span><span class="act"></span></div>
       </div>`;
-    this.px = [...this.el.querySelectorAll<HTMLElement>(".px i")];
+    this.el.querySelector(".slot")!.replaceWith(this.mascot.el);
     this.lastText = this.el.querySelector(".live-last .t")!;
     this.lastMeta = this.el.querySelector(".live-last .m")!;
     this.act = this.el.querySelector(".act")!;
@@ -40,7 +38,8 @@ export class Live {
   }
 
   update(s: Session) {
-    this.kind = s.kind;
+    this.mascot.set(s.kind);
+    this.el.style.setProperty("--px", COLORS[s.kind]);
     const last = s.last ? `${s.last.text}\u0000${s.last.meta ?? ""}` : "";
     if (last !== this.shown.last) {
       this.shown.last = last;
@@ -56,17 +55,11 @@ export class Live {
   }
 
   start() {
-    if (this.timer || this.reduced) {
-      this.paint();
-      return;
-    }
-    this.paint();
-    this.timer = window.setInterval(() => this.paint(), TICK);
+    this.mascot.start();
   }
 
   stop() {
-    clearInterval(this.timer);
-    this.timer = 0;
+    this.mascot.stop();
   }
 
   private swap(node: HTMLElement, change: () => void) {
@@ -81,16 +74,6 @@ export class Live {
       node.classList.remove("out");
       this.onResize();
     }, SWAP);
-  }
-
-  private paint() {
-    const colors = COLORS[this.kind];
-    const lit = new Set<number>();
-    const n = 4 + Math.floor(Math.random() * 3);
-    while (lit.size < n) lit.add(Math.floor(Math.random() * 9));
-    const c = colors[Math.floor(Math.random() * colors.length)];
-    this.el.style.setProperty("--px", c);
-    this.px.forEach((p, i) => p.classList.toggle("on", lit.has(i)));
   }
 }
 

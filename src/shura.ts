@@ -188,6 +188,10 @@ export function compactState(sessions: Session[], hot: boolean): "Permission" | 
   return hot ? "Limit" : "Sleep";
 }
 
+export function pixelScale(dpr: number): number {
+  return Math.max(1, Math.floor(2 * dpr));
+}
+
 export class Mascot {
   readonly el: HTMLCanvasElement;
   private g: CanvasRenderingContext2D;
@@ -199,7 +203,7 @@ export class Mascot {
 
   constructor() {
     const dpr = window.devicePixelRatio || 1;
-    this.scale = Math.max(1, Math.round(2 * dpr));
+    this.scale = pixelScale(dpr);
     this.el = document.createElement("canvas");
     this.el.className = "mascot";
     this.el.dataset.state = this.state;

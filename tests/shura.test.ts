@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FRAMES, GRID, PALETTE, SPEED, frameAt, compactState } from "../src/shura.ts";
+import { FRAMES, GRID, PALETTE, SPEED, frameAt, compactState, pixelScale } from "../src/shura.ts";
 import type { Session, SessionStatus } from "../src/types.ts";
 
 const STATES = ["Thinking", "Reading", "Editing", "Running", "Other", "Done", "Permission", "Limit", "Sleep"] as const;
@@ -51,4 +51,12 @@ test("compactState_priority", () => {
   assert.equal(compactState([session("WaitingUser")], true), "Done");
   assert.equal(compactState([session("WaitingUser"), session("WaitingPermission")], true), "Permission");
   assert.equal(compactState([session("Working"), session("WaitingUser")], false), "Done");
+});
+
+test("pixelScale_fits_capsule_at_any_dpr", () => {
+  for (const dpr of [1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 3]) {
+    const scale = pixelScale(dpr);
+    assert.ok(Number.isInteger(scale) && scale >= 1, `dpr ${dpr}`);
+    assert.ok((GRID.h * scale) / dpr <= 30, `dpr ${dpr}: ${(GRID.h * scale) / dpr}px tall`);
+  }
 });

@@ -140,6 +140,9 @@ fn get_autostart(app: AppHandle) -> bool {
 
 #[tauri::command]
 fn set_autostart(on: bool, app: AppHandle) -> Result<(), String> {
+    if cfg!(debug_assertions) {
+        return Ok(());
+    }
     use tauri_plugin_autostart::ManagerExt;
     let al = app.autolaunch();
     if on { al.enable() } else { al.disable() }.map_err(|e| e.to_string())
@@ -330,6 +333,7 @@ fn place(win: &WebviewWindow) -> tauri::Result<()> {
 }
 
 pub fn run() {
+    let first_run = !config::default_path().exists();
     let cfg = config::load_or_create(&config::default_path());
     let threshold = cfg.limit_threshold;
     let port = cfg.port;
@@ -377,13 +381,9 @@ pub fn run() {
                 })
                 .build(app)?;
 
-            #[cfg(not(debug_assertions))]
-            {
+            if first_run && !cfg!(debug_assertions) {
                 use tauri_plugin_autostart::ManagerExt;
-                let al = app.autolaunch();
-                if !al.is_enabled().unwrap_or(true) {
-                    let _ = al.enable();
-                }
+                let _ = app.autolaunch().enable();
             }
 
             let handle = app.handle().clone();

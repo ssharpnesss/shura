@@ -154,7 +154,6 @@ const ACT: Record<string, (arg: string) => Promise<unknown>> = {
   clip: (i) => invoke("clip_copy", { index: Number(i) }),
   "shelf-rm": (path) => invoke("shelf_remove", { path }),
   "shelf-clear": () => invoke("shelf_remove", { path: null }),
-  "notes-clear": () => invoke("notes_clear"),
 };
 
 document.addEventListener("click", (e) => {
@@ -223,7 +222,6 @@ if (import.meta.env.DEV) {
       net: { vpn: "need_vpn_tun", proxy: null, down: 1_250_000, up: 84_000, online: true },
       clips: ["git commit -m \"feat: pods\"", "https://github.com/ssharpnesss/shura", "Привет! Как дела?"],
       shelf: [{ path: "C:\\a\\report.pdf", name: "report.pdf", dir: false }, { path: "C:\\a\\shots", name: "shots", dir: true }],
-      notes: [{ id: 1, app: "Telegram", title: "Паша", body: "Скинь билд, гляну вечером", time: t - 120 }],
       left: ["volume", "mic"],
       right: ["system", "timer"],
     };

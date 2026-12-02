@@ -69,7 +69,6 @@ export interface State {
   net: Net;
   clips: string[];
   shelf: ShelfItem[];
-  notes: Note[];
   left: CardId[];
   right: CardId[];
 }
@@ -106,14 +105,6 @@ export interface ShelfItem {
   dir: boolean;
 }
 
-export interface Note {
-  id: number;
-  app: string;
-  title: string;
-  body: string;
-  time: number;
-}
-
 export type CardId =
   | "sessions"
   | "limits"
@@ -126,8 +117,7 @@ export type CardId =
   | "clipboard"
   | "timer"
   | "system"
-  | "network"
-  | "notify";
+  | "network";
 
 export interface Peek {
   card: CardId;

@@ -15,9 +15,6 @@ export function speed(bps: number): string {
   return `${(bps / 1024 ** 2).toFixed(1)} МБ/с`;
 }
 
-const hhmm = (unix: number) =>
-  new Date(unix * 1000).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
-
 export function volume(s: State): string {
   const a = s.audio;
   if (!a.outputs.length && !a.output) return empty("Нет устройств вывода");
@@ -138,16 +135,3 @@ export function network(s: State): string {
     </div>`;
 }
 
-export function notify(s: State): string {
-  const head = `<div class="w-head"><span class="title">Уведомления</span>${s.notes.length ? `<button class="link" data-act="notes-clear">Очистить</button>` : ""}</div>`;
-  if (!s.notes.length) return head + empty("Новых сообщений из Telegram и Discord нет");
-  const rows = s.notes
-    .map(
-      (n) => `<div class="nt">
-        <div class="n-top"><span class="app">${esc(n.app)}</span><b class="ellipsis">${esc(n.title)}</b><span class="muted">${hhmm(n.time)}</span></div>
-        <div class="muted n-body">${esc(n.body)}</div>
-      </div>`,
-    )
-    .join("");
-  return `${head}<div class="notes scroll">${rows}</div>`;
-}

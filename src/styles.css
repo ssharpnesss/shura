@@ -73,7 +73,6 @@ button {
 [data-card="timer"] { --glow: #ff9f6b; }
 [data-card="system"] { --glow: #39d353; }
 [data-card="network"] { --glow: var(--teal); }
-[data-card="notify"] { --glow: #6bb8ff; }
 
 #island:not(.open)[data-tone="warn"],
 #island[data-card="limits"][data-tone="warn"],
@@ -936,8 +935,7 @@ button {
 .tile .x .ico { width: 10px; height: 10px; }
 .tile:hover .x { display: grid; }
 
-.clips,
-.notes {
+.clips {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1048,39 +1046,6 @@ button {
 .speeds b {
   font-size: 20px;
   font-weight: 600;
-}
-
-.nt {
-  padding: 6px 10px;
-  border-radius: 9px;
-  background: #16171a;
-  flex: none;
-}
-
-.n-top {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  font-size: 12px;
-}
-
-.n-top b { flex: 1; min-width: 0; }
-
-.app {
-  flex: none;
-  font-size: 10px;
-  font-weight: 700;
-  color: var(--glow);
-}
-
-.n-body {
-  font-size: 12px;
-  margin-top: 2px;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  white-space: pre-line;
 }
 
 @media (prefers-reduced-motion: reduce) {

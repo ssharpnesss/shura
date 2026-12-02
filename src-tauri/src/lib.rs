@@ -5,7 +5,6 @@ pub mod config;
 pub mod github;
 pub mod media;
 pub mod net;
-pub mod notify;
 pub mod peek;
 pub mod server;
 pub mod shelf;
@@ -42,7 +41,6 @@ struct UiState {
     net: net::NetState,
     clips: Vec<String>,
     shelf: Vec<shelf::Item>,
-    notes: Vec<notify::Note>,
     left: Vec<String>,
     right: Vec<String>,
 }
@@ -96,7 +94,6 @@ fn card_for(r: &PeekReason) -> &'static str {
         PeekReason::SessionDone(_) | PeekReason::SessionPermission(_) => "sessions",
         PeekReason::Limit => "limits",
         PeekReason::Track => "music",
-        PeekReason::Notify => "notify",
         PeekReason::Heat => "system",
     }
 }
@@ -174,11 +171,6 @@ fn shelf_drag(path: String, app: AppHandle) -> Result<(), String> {
         }
     })
     .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-fn notes_clear(app: AppHandle) {
-    emit_patch(&app, "notes", Vec::<notify::Note>::new(), |u, v| u.notes = v);
 }
 
 #[tauri::command]
@@ -375,20 +367,6 @@ fn spawn_pollers(app: &AppHandle) {
         }
     });
     let a = app.clone();
-    let b = app.clone();
-    notify::spawn(
-        move || a.state::<Shared>().cfg.lock().unwrap().notify_apps.clone(),
-        move |new| {
-            let mut list = b.state::<Shared>().ui.lock().unwrap().notes.clone();
-            for n in new.into_iter().rev() {
-                list.insert(0, n);
-            }
-            list.truncate(notify::KEEP);
-            emit_patch(&b, "notes", list, |u, v| u.notes = v);
-            push_peek(&b, PeekReason::Notify);
-        },
-    );
-    let a = app.clone();
     media::spawn(move |m, changed| {
         if changed {
             push_peek(&a, PeekReason::Track);
@@ -449,7 +427,7 @@ fn spawn_window_loop(app: AppHandle, win: WebviewWindow) {
                     let valid = |r: &PeekReason| match r {
                         PeekReason::SessionDone(id) => sessions.get(id).is_some_and(|s| s.status == SessionStatus::WaitingUser),
                         PeekReason::SessionPermission(id) => sessions.get(id).is_some_and(|s| s.status == SessionStatus::WaitingPermission),
-                        PeekReason::Limit | PeekReason::Track | PeekReason::Notify | PeekReason::Heat => true,
+                        PeekReason::Limit | PeekReason::Track | PeekReason::Heat => true,
                     };
                     let next = sh.peeks.lock().unwrap().pop_ready(fullscreen, valid);
                     drop(sessions);
@@ -511,7 +489,6 @@ pub fn run() {
             shelf_add,
             shelf_remove,
             shelf_drag,
-            notes_clear,
             media_control,
             get_config,
             save_config,

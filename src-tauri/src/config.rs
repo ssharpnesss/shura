@@ -13,12 +13,11 @@ pub struct Config {
     pub hide_in_fullscreen: bool,
     pub left: Vec<String>,
     pub right: Vec<String>,
-    pub notify_apps: Vec<String>,
 }
 
-pub const WIDGETS: [&str; 13] = [
+pub const WIDGETS: [&str; 12] = [
     "sessions", "limits", "music", "github", "weather", "volume", "mic", "shelf", "clipboard", "timer", "system",
-    "network", "notify",
+    "network",
 ];
 pub const PER_SIDE: usize = 3;
 
@@ -34,7 +33,6 @@ impl Default for Config {
             hide_in_fullscreen: true,
             left: vec!["volume".into()],
             right: vec!["system".into()],
-            notify_apps: vec!["telegram".into(), "discord".into()],
         }
     }
 }
@@ -52,7 +50,11 @@ pub fn default_path() -> PathBuf {
 
 pub fn load_or_create(path: &Path) -> Config {
     match std::fs::read_to_string(path) {
-        Ok(text) => serde_json::from_str(&text).unwrap_or_default(),
+        Ok(text) => {
+            let mut c: Config = serde_json::from_str(&text).unwrap_or_default();
+            c.clean();
+            c
+        }
         Err(_) => {
             let c = Config::default();
             if let Some(parent) = path.parent() {
@@ -65,6 +67,12 @@ pub fn load_or_create(path: &Path) -> Config {
 }
 
 impl Config {
+    pub fn clean(&mut self) {
+        for side in [&mut self.left, &mut self.right] {
+            side.retain(|w| WIDGETS.contains(&w.as_str()));
+        }
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         if self.city.trim().is_empty() {
             return Err("Укажи город".into());
@@ -152,6 +160,16 @@ mod tests {
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(&p, r#"{"city":"Kazan","show_over":[]}"#).unwrap();
         assert!(load_or_create(&p).hide_in_fullscreen);
+    }
+
+    #[test]
+    fn old_config_drops_notify() {
+        let p = tmp("notify");
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(&p, r#"{"city":"Kazan","left":["notify","volume"],"notify_apps":["telegram"]}"#).unwrap();
+        let c = load_or_create(&p);
+        assert_eq!(c.left, vec!["volume".to_string()]);
+        assert!(c.validate().is_ok());
     }
 
     #[test]

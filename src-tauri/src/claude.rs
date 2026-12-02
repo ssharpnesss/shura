@@ -158,7 +158,6 @@ pub enum PeekReason {
     SessionPermission(String),
     Limit,
     Track,
-    Notify,
     Heat,
 }
 

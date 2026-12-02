@@ -33,5 +33,4 @@ export const PILLS: Record<CardId, (s: State) => string> = {
     return `${ICON.chip}${txt(`${Math.round(s.sys.cpu)}%`)}${g ? txt(`${g.temp}°`, hot ? "p-hot" : "p-dim") : ""}`;
   },
   network: (s) => `<span class="${s.net.vpn ? "p-on" : "p-off"}">${ICON.shield}</span>${txt(`↓ ${speed(s.net.down)}`, "p-dim")}`,
-  notify: (s) => `${ICON.bell}${s.notes.length ? txt(String(s.notes.length)) : ""}`,
 };

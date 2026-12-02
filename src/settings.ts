@@ -10,7 +10,6 @@ interface Config {
   hide_in_fullscreen: boolean;
   left: string[];
   right: string[];
-  notify_apps: string[];
 }
 
 const WIDGETS: [string, string][] = [
@@ -20,7 +19,6 @@ const WIDGETS: [string, string][] = [
   ["timer", "Таймер"],
   ["system", "Система"],
   ["network", "Сеть и VPN"],
-  ["notify", "Уведомления"],
   ["clipboard", "Буфер обмена"],
   ["shelf", "Полка для файлов"],
   ["music", "Музыка"],
@@ -54,7 +52,6 @@ async function load() {
   field("hide_in_fullscreen").checked = c.hide_in_fullscreen;
   field("port").value = String(c.port);
   for (const side of ["left", "right"] as const) slots(side).forEach((sel, i) => (sel.value = c[side][i] ?? ""));
-  field("notify_apps").value = c.notify_apps.join(", ");
   field("autostart").checked = await invoke<boolean>("get_autostart");
 }
 
@@ -70,7 +67,6 @@ form.addEventListener("submit", async (e) => {
     hide_in_fullscreen: field("hide_in_fullscreen").checked,
     left: slots("left").map((s) => s.value).filter(Boolean),
     right: slots("right").map((s) => s.value).filter(Boolean),
-    notify_apps: field("notify_apps").value.split(",").map((s) => s.trim()).filter(Boolean),
   };
   say("Сохраняю…");
   try {

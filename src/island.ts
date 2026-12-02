@@ -4,7 +4,7 @@ import { limits } from "./cards/limits";
 import { music } from "./cards/music";
 import { github } from "./cards/github";
 import { weather } from "./cards/weather";
-import { clipboard, mic, network, notify, shelf, system, timer, timerBox, volume } from "./cards/widgets";
+import { clipboard, mic, network, shelf, system, timer, timerBox, volume } from "./cards/widgets";
 import { PILLS } from "./cards/pills";
 import { Live, liveSession } from "./live";
 import { renderHalftone } from "./cards/halftone";
@@ -26,7 +26,6 @@ export const CARDS: CardId[] = [
   "timer",
   "system",
   "network",
-  "notify",
 ];
 export const RENDER: Record<CardId, (s: State) => string> = {
   sessions,
@@ -41,7 +40,6 @@ export const RENDER: Record<CardId, (s: State) => string> = {
   timer,
   system,
   network,
-  notify,
 };
 export const NAMES: Record<CardId, string> = {
   sessions: "Сессии",
@@ -56,7 +54,6 @@ export const NAMES: Record<CardId, string> = {
   timer: "Таймер",
   system: "Система",
   network: "Сеть",
-  notify: "Уведомления",
 };
 
 const COLLAPSED = { w: 200, h: 34 };

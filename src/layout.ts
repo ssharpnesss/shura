@@ -1,7 +1,8 @@
 export type Rect = { x: number; y: number; w: number; h: number };
 export type Size = { w: number; h: number };
 
-export const GAP = 8;
+// 8px clear between capsules plus room for both 8px ears (--ear in styles.css).
+export const GAP = 24;
 
 export function arrange(width: number, main: Size, left: Size[], right: Size[]): { main: Rect; left: Rect[]; right: Rect[] } {
   const mx = Math.round((width - main.w) / 2);

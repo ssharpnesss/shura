@@ -13,6 +13,11 @@
   --art: #ff5f8f;
   --glow: var(--g3);
   --morph: 420ms cubic-bezier(0.2, 0.9, 0.25, 1.12);
+  --ear: 8px;
+  --ears:
+    radial-gradient(circle at 0 100%, transparent calc(var(--ear) - 0.5px), var(--black) var(--ear)) left top / var(--ear) var(--ear) no-repeat border-box,
+    radial-gradient(circle at 100% 100%, transparent calc(var(--ear) - 0.5px), var(--black) var(--ear)) right top / var(--ear) var(--ear) no-repeat border-box,
+    var(--black) padding-box;
   font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   font-size: 13px;
   color: var(--text);
@@ -37,11 +42,14 @@ button {
   cursor: pointer;
 }
 
+/* The side borders hold the concave ears that blend the capsule into the top edge; the content box keeps its size. */
 #island {
   position: relative;
   margin: 0 auto;
-  background: var(--black);
-  border-radius: 0 0 17px 17px;
+  border: solid transparent;
+  border-width: 0 var(--ear);
+  background: var(--ears);
+  border-radius: 0 0 calc(17px + var(--ear)) calc(17px + var(--ear)) / 0 0 17px 17px;
   overflow: hidden;
   transition:
     width var(--morph),
@@ -50,7 +58,7 @@ button {
 }
 
 #island.open {
-  border-radius: 0 0 26px 26px;
+  border-radius: 0 0 calc(26px + var(--ear)) calc(26px + var(--ear)) / 0 0 26px 26px;
 }
 
 [data-card="sessions"] { --glow: #ff9f6b; }
@@ -146,7 +154,7 @@ button {
 .mascot[data-state="Music"] { --px: var(--art); }
 
 #island.is-live {
-  border-radius: 0 0 22px 22px;
+  border-radius: 0 0 calc(22px + var(--ear)) calc(22px + var(--ear)) / 0 0 22px 22px;
 }
 
 #island.is-live .compact {
@@ -660,8 +668,11 @@ button {
 .pod {
   position: absolute;
   top: 0;
-  background: var(--black);
-  border-radius: 0 0 14px 14px;
+  margin-left: calc(-1 * var(--ear));
+  border: solid transparent;
+  border-width: 0 var(--ear);
+  background: var(--ears);
+  border-radius: 0 0 calc(14px + var(--ear)) calc(14px + var(--ear)) / 0 0 14px 14px;
   overflow: hidden;
   transition:
     left var(--morph),
@@ -671,7 +682,7 @@ button {
 }
 
 .pod.open {
-  border-radius: 0 0 22px 22px;
+  border-radius: 0 0 calc(22px + var(--ear)) calc(22px + var(--ear)) / 0 0 22px 22px;
 }
 
 .p-pill {

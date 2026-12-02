@@ -5,6 +5,7 @@ import { Island, Pod, hold } from "./island";
 import { arrange } from "./layout";
 import { timerBox } from "./cards/widgets";
 import { pause, pomodoro, resume, start, tick, idle } from "./timer";
+import { hm } from "./cards/wx";
 import type { CardId, Peek, State } from "./types";
 
 const FLASH = 2;
@@ -127,7 +128,14 @@ function beep() {
   setTimeout(() => ctx.close(), 1500);
 }
 
+let minute = "";
+
 setInterval(() => {
+  const m = hm(new Date());
+  if (m !== minute) {
+    minute = m;
+    render();
+  }
   if (!timerBox.t.running) return;
   const r = tick(timerBox.t, Date.now());
   timerBox.t = r.timer;
@@ -224,7 +232,7 @@ if (import.meta.env.DEV) {
       shelf: [{ path: "C:\\a\\report.pdf", name: "report.pdf", dir: false }, { path: "C:\\a\\shots", name: "shots", dir: true }],
       left: ["volume", "mic"],
       cards: ["sessions", "music", "weather", "clipboard"],
-      right: ["system", "timer"],
+      right: ["weather", "clock", "timer"],
     };
     render();
   };

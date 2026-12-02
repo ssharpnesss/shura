@@ -4,6 +4,7 @@ import { limits } from "./cards/limits";
 import { music } from "./cards/music";
 import { github } from "./cards/github";
 import { weather } from "./cards/weather";
+import { time } from "./cards/clock";
 import { clipboard, mic, network, shelf, system, timer, timerBox, volume } from "./cards/widgets";
 import { PILLS } from "./cards/pills";
 import { Live, liveSession } from "./live";
@@ -20,6 +21,7 @@ export const CARDS: CardId[] = [
   "music",
   "github",
   "weather",
+  "clock",
   "volume",
   "mic",
   "shelf",
@@ -34,6 +36,7 @@ export const RENDER: Record<CardId, (s: State) => string> = {
   music,
   github,
   weather,
+  clock: time,
   volume,
   mic,
   shelf,
@@ -48,6 +51,7 @@ export const NAMES: Record<CardId, string> = {
   music: "Музыка",
   github: "GitHub",
   weather: "Погода",
+  clock: "Время",
   volume: "Звук",
   mic: "Микрофон",
   shelf: "Полка",

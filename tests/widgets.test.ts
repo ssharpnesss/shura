@@ -65,3 +65,21 @@ test("step_wraps_and_recovers", () => {
   assert.equal(stepCard(["a"], "a", 1), "a");
   assert.equal(stepCard(["a", "b"], "zzz", 1), "a");
 });
+
+import { sky, hm } from "../src/cards/wx.ts";
+
+test("sky_groups_wmo_codes", () => {
+  assert.equal(sky(0), "sun");
+  assert.equal(sky(3), "cloud");
+  assert.equal(sky(45), "fog");
+  assert.equal(sky(61), "rain");
+  assert.equal(sky(81), "rain");
+  assert.equal(sky(73), "snow");
+  assert.equal(sky(86), "snow");
+  assert.equal(sky(95), "storm");
+});
+
+test("hm_has_no_leading_zero_hour", () => {
+  assert.equal(hm(new Date(2026, 11, 2, 7, 5)), "7:05");
+  assert.equal(hm(new Date(2026, 11, 2, 23, 18)), "23:18");
+});

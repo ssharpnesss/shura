@@ -24,6 +24,7 @@ const WIDGETS: [string, string][] = [
   ["shelf", "Полка для файлов"],
   ["music", "Музыка"],
   ["weather", "Погода"],
+  ["clock", "Время"],
   ["limits", "Лимиты Claude"],
   ["sessions", "Сессии Claude"],
   ["github", "GitHub"],

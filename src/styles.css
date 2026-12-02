@@ -66,6 +66,7 @@ button {
 [data-card="music"] { --glow: var(--art); }
 [data-card="github"] { --glow: var(--g4); }
 [data-card="weather"] { --glow: var(--teal); }
+[data-card="clock"] { --glow: #c9a7ff; }
 [data-card="volume"] { --glow: #7cc4ff; }
 [data-card="mic"] { --glow: #ff6b8a; }
 [data-card="shelf"] { --glow: #ffd36b; }
@@ -934,6 +935,14 @@ button {
 
 .tile .x .ico { width: 10px; height: 10px; }
 .tile:hover .x { display: grid; }
+
+.clk {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 4px;
+  height: 100%;
+}
 
 .clips {
   display: flex;

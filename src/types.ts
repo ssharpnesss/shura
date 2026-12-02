@@ -113,6 +113,7 @@ export type CardId =
   | "music"
   | "github"
   | "weather"
+  | "clock"
   | "volume"
   | "mic"
   | "shelf"

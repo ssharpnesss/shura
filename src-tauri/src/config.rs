@@ -16,8 +16,8 @@ pub struct Config {
     pub cards: Vec<String>,
 }
 
-pub const WIDGETS: [&str; 12] = [
-    "sessions", "limits", "music", "github", "weather", "volume", "mic", "shelf", "clipboard", "timer", "system",
+pub const WIDGETS: [&str; 13] = [
+    "sessions", "limits", "music", "github", "weather", "clock", "volume", "mic", "shelf", "clipboard", "timer", "system",
     "network",
 ];
 pub const PER_SIDE: usize = 3;
@@ -130,6 +130,7 @@ mod tests {
     #[test]
     fn validate_ranges() {
         assert!(Config::default().validate().is_ok());
+        assert!(Config { right: vec!["clock".into()], ..Config::default() }.validate().is_ok());
         let bad = |f: fn(&mut Config)| {
             let mut c = Config::default();
             f(&mut c);

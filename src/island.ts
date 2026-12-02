@@ -13,8 +13,8 @@ import { Mascot, compactState } from "./shura";
 import { clock, progress } from "./cards/progress";
 import { left } from "./timer";
 import type { Size } from "./layout";
-import { enabled, stepCard } from "./cards/order";
-import { hideAll } from "./cards/reveal";
+import { enabled, pickCard, stepCard } from "./cards/order";
+import { collapse } from "./cards/reveal";
 
 export const CARDS: CardId[] = [
   "sessions",
@@ -179,7 +179,7 @@ export class Island {
   private expand(on: boolean) {
     if (this.expanded === on) return;
     this.expanded = on;
-    if (!on) hideAll();
+    if (!on && collapse(this.card)) this.render();
     this.layout();
   }
 
@@ -217,7 +217,7 @@ export class Island {
     }
     this.syncMini();
     const list = this.list();
-    if (!list.includes(this.card) && !this.peekTimer) this.card = list[0];
+    this.card = pickCard(list, this.card, !!this.peekTimer || (this.hovered && this.expanded)) as CardId;
     paintCard(this.root.querySelector(".card")!, this.card, s);
     put(
       this.root.querySelector(".dots")!,
@@ -325,7 +325,7 @@ export class Pod {
   private expand(on: boolean) {
     if (this.expanded === on) return;
     this.expanded = on;
-    if (!on) hideAll();
+    if (!on) collapse(this.card);
     this.el.classList.toggle("open", on);
     if (on && this.state) paintCard(this.body, this.card, this.state);
     this.onResize();

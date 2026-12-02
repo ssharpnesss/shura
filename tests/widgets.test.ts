@@ -94,3 +94,21 @@ test("clip_reveals_then_copies_and_hides_again", () => {
   assert.equal(shown.size, 0);
   assert.equal(clipClick("pass"), "reveal");
 });
+
+import { collapse } from "../src/cards/reveal.ts";
+import { pickCard } from "../src/cards/order.ts";
+
+test("only_collapsing_clipboard_hides_reveals", () => {
+  hideAll();
+  clipClick("secret");
+  assert.equal(collapse("music"), false);
+  assert.equal(clipClick("secret"), "copy");
+  assert.equal(collapse("clipboard"), true);
+  assert.equal(clipClick("secret"), "reveal");
+});
+
+test("disabled_card_stays_while_peeking_or_hovered", () => {
+  assert.equal(pickCard(["a", "b"], "z", false), "a");
+  assert.equal(pickCard(["a", "b"], "z", true), "z");
+  assert.equal(pickCard(["a", "b"], "b", false), "b");
+});

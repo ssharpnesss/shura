@@ -9,3 +9,9 @@ export function clipClick(text: string): "reveal" | "copy" {
 export function hideAll(): void {
   shown.clear();
 }
+
+export function collapse(card: string): boolean {
+  if (card !== "clipboard") return false;
+  hideAll();
+  return true;
+}

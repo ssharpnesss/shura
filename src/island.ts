@@ -67,6 +67,8 @@ const EXPANDED = { w: 520, h: 188 };
 const LIVE_H = 54;
 const LIVE_PAD = 44;
 const HOVER_DELAY = 300;
+const THIN_H = 5;
+const thin = () => document.body.classList.contains("thin");
 
 const html = new WeakMap<Element, string>();
 let holding: Element | null = null;
@@ -132,6 +134,10 @@ export class Island {
     return this.hovered;
   }
 
+  reflow() {
+    this.layout();
+  }
+
   setState(s: State) {
     this.state = s;
     this.render();
@@ -178,10 +184,12 @@ export class Island {
   }
 
   private layout() {
-    const live = this.isLive && !this.expanded;
+    const live = this.isLive && !this.expanded && !thin();
     const size = this.expanded
       ? EXPANDED
-      : live
+      : thin()
+        ? { w: COLLAPSED.w, h: THIN_H }
+        : live
         ? { w: Math.min(EXPANDED.w, Math.max(COLLAPSED.w, Math.ceil(this.live.width()) + LIVE_PAD)), h: LIVE_H }
         : COLLAPSED;
     this.root.classList.toggle("open", this.expanded);
@@ -247,7 +255,7 @@ export class Island {
   }
 
   private syncMini() {
-    if (this.miniOn && !this.expanded && !this.root.classList.contains("is-live")) this.mini.start();
+    if (this.miniOn && !this.expanded && !thin() && !this.root.classList.contains("is-live")) this.mini.start();
     else this.mini.stop();
   }
 }
@@ -283,7 +291,7 @@ export class Pod {
   }
 
   size(): Size {
-    return this.expanded ? POD.open : { w: this.pillW, h: POD.h };
+    return this.expanded ? POD.open : { w: this.pillW, h: thin() ? THIN_H : POD.h };
   }
 
   setState(s: State) {

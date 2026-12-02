@@ -11,6 +11,8 @@ interface Config {
   left: string[];
   right: string[];
   cards: string[];
+  maximized_mode: string;
+  maximized_apps: string[];
 }
 
 const WIDGETS: [string, string][] = [
@@ -41,7 +43,7 @@ cards.innerHTML = WIDGETS.filter(([v]) => v)
   .join("");
 const cardBoxes = () => [...cards.querySelectorAll<HTMLInputElement>("input[data-card]")];
 
-for (const sel of form.querySelectorAll("select")) {
+for (const sel of form.querySelectorAll("select[data-side]")) {
   sel.innerHTML = WIDGETS.map(([v, n]) => `<option value="${v}">${n}</option>`).join("");
 }
 
@@ -58,6 +60,8 @@ async function load() {
   field("peek_seconds").value = String(c.peek_seconds);
   field("show_over").value = c.show_over.join(", ");
   field("hide_in_fullscreen").checked = c.hide_in_fullscreen;
+  field("maximized_mode").value = c.maximized_mode;
+  field("maximized_apps").value = c.maximized_apps.join(", ");
   field("port").value = String(c.port);
   cardBoxes().forEach((b) => (b.checked = c.cards.includes(b.value)));
   for (const side of ["left", "right"] as const) slots(side).forEach((sel, i) => (sel.value = c[side][i] ?? ""));
@@ -74,6 +78,8 @@ form.addEventListener("submit", async (e) => {
     show_over: field("show_over").value.split(",").map((s) => s.trim()).filter(Boolean),
     port: Number(field("port").value),
     hide_in_fullscreen: field("hide_in_fullscreen").checked,
+    maximized_mode: field("maximized_mode").value,
+    maximized_apps: field("maximized_apps").value.split(",").map((s) => s.trim()).filter(Boolean),
     left: slots("left").map((s) => s.value).filter(Boolean),
     right: slots("right").map((s) => s.value).filter(Boolean),
     cards: cardBoxes().filter((b) => b.checked).map((b) => b.value),

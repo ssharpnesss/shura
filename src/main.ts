@@ -90,6 +90,13 @@ listen<string | null>("hover", (e) => {
   pods.forEach((p) => p.setHover(e.payload === p.id));
 });
 
+listen<boolean>("thin", (e) => {
+  if (e.payload === document.body.classList.contains("thin")) return;
+  document.body.classList.toggle("thin", e.payload);
+  island.reflow();
+  relayout();
+});
+
 listen<Peek>("peek", (e) => {
   peekSeconds = e.payload.seconds;
   peek(e.payload.card, e.payload.seconds);

@@ -52,6 +52,19 @@
           <input name="show_over" autocomplete="off" />
         </label>
         <p class="hint">Имена через запятую, например <code>Code.exe, WindowsTerminal.exe</code>. Поверх остальных полноэкранных окон (игры, видео) капсула прячется.</p>
+        <label>
+          Над развёрнутыми окнами
+          <select name="maximized_mode">
+            <option value="normal">как обычно</option>
+            <option value="thin">тонкая полоска</option>
+            <option value="hide">прятать</option>
+          </select>
+        </label>
+        <label>
+          Каких программ
+          <input name="maximized_apps" autocomplete="off" />
+        </label>
+        <p class="hint">Например, браузер на весь экран: капсула не закрывает вкладки. Полоска раскрывается, если задержать на ней мышь.</p>
         <label class="check"><input name="autostart" type="checkbox" /> Запускать вместе с Windows</label>
         <label>Порт <span class="unit"><input name="port" type="number" min="1024" max="65535" /></span></label>
         <p class="hint">Порт меняется после перезапуска shura и повторного подключения Claude Code.</p>

@@ -14,7 +14,7 @@ pub mod weather;
 pub mod winapi;
 
 use claude::{LimitAlert, Limits, PeekReason, SessionStatus, Sessions};
-use config::Config;
+use config::{Config, MaxMode};
 use media::MediaState;
 use peek::PeekQueue;
 use serde::{Deserialize, Serialize};
@@ -414,16 +414,16 @@ fn spawn_window_loop(app: AppHandle, win: WebviewWindow) {
             }
 
             if tick % 20 == 0 {
-                let (hide_fs, show_over) = {
+                let (hide_fs, show_over, mode, apps) = {
                     let c = sh.cfg.lock().unwrap();
-                    (c.hide_in_fullscreen, c.show_over.clone())
+                    (c.hide_in_fullscreen, c.show_over.clone(), c.maximized_mode, c.maximized_apps.clone())
                 };
-                let fs = hide_fs
-                    && winapi::should_hide(
-                        winapi::is_fullscreen_foreground(),
-                        winapi::foreground_exe().as_deref(),
-                        &show_over,
-                    );
+                let exe = winapi::foreground_exe();
+                let fs_now = winapi::is_fullscreen_foreground();
+                let maxed = !fs_now && winapi::over_maximized(winapi::foreground_zoomed(), exe.as_deref(), &apps);
+                let fs = (hide_fs && winapi::should_hide(fs_now, exe.as_deref(), &show_over))
+                    || (maxed && mode == MaxMode::Hide);
+                let _ = app.emit("thin", maxed && mode == MaxMode::Thin);
                 if fs != fullscreen {
                     fullscreen = fs;
                     if let Ok(h) = win.hwnd() {

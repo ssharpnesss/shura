@@ -1,6 +1,14 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MaxMode {
+    Normal,
+    Thin,
+    Hide,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -14,6 +22,8 @@ pub struct Config {
     pub left: Vec<String>,
     pub right: Vec<String>,
     pub cards: Vec<String>,
+    pub maximized_mode: MaxMode,
+    pub maximized_apps: Vec<String>,
 }
 
 pub const WIDGETS: [&str; 13] = [
@@ -35,6 +45,8 @@ impl Default for Config {
             left: vec!["volume".into()],
             right: vec!["system".into()],
             cards: WIDGETS.map(String::from).to_vec(),
+            maximized_mode: MaxMode::Thin,
+            maximized_apps: ["chrome.exe", "msedge.exe", "firefox.exe", "browser.exe", "opera.exe"].map(String::from).to_vec(),
         }
     }
 }
@@ -174,6 +186,16 @@ mod tests {
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(&p, r#"{"city":"Kazan","show_over":[]}"#).unwrap();
         assert!(load_or_create(&p).hide_in_fullscreen);
+    }
+
+    #[test]
+    fn maximized_mode_defaults_to_thin() {
+        assert_eq!(Config::default().maximized_mode, MaxMode::Thin);
+        assert!(Config::default().maximized_apps.contains(&"chrome.exe".to_string()));
+        let p = tmp("maxmode");
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(&p, r#"{"city":"Kazan","maximized_mode":"hide"}"#).unwrap();
+        assert_eq!(load_or_create(&p).maximized_mode, MaxMode::Hide);
     }
 
     #[test]

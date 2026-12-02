@@ -61,6 +61,17 @@ button {
   border-radius: 0 0 calc(26px + var(--ear)) calc(26px + var(--ear)) / 0 0 26px 26px;
 }
 
+/* Thin strip over maximized browsers: only the black edge stays, hover opens it. */
+.thin #island:not(.open),
+.thin .pod:not(.open) {
+  border-radius: 0 0 calc(5px + var(--ear)) calc(5px + var(--ear)) / 0 0 5px 5px;
+}
+
+.thin #island:not(.open) > :not(.full),
+.thin .pod:not(.open) .p-pill {
+  visibility: hidden;
+}
+
 [data-card="sessions"] { --glow: #ff9f6b; }
 [data-card="limits"] { --glow: #a78bfa; }
 [data-card="music"] { --glow: var(--art); }

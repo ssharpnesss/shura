@@ -43,6 +43,7 @@ struct UiState {
     shelf: Vec<shelf::Item>,
     left: Vec<String>,
     right: Vec<String>,
+    cards: Vec<String>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -198,6 +199,7 @@ async fn save_config(cfg: Config, app: AppHandle) -> Result<(), String> {
         ui.threshold = cfg.limit_threshold;
         ui.left = cfg.left.clone();
         ui.right = cfg.right.clone();
+        ui.cards = cfg.cards.clone();
     }
     *sh.cfg.lock().unwrap() = cfg;
     for w in sh.wake.lock().unwrap().iter() {
@@ -469,13 +471,13 @@ pub fn run() {
     let cfg = config::load_or_create(&config::default_path());
     let threshold = cfg.limit_threshold;
     let port = cfg.port;
-    let (left, right) = (cfg.left.clone(), cfg.right.clone());
+    let (left, right, cards) = (cfg.left.clone(), cfg.right.clone(), cfg.cards.clone());
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|_, _, _| {}))
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .manage(Shared {
             alert: Mutex::new(LimitAlert::new(threshold)),
-            ui: Mutex::new(UiState { threshold, left, right, shelf: shelf::load(&shelf::path()), ..Default::default() }),
+            ui: Mutex::new(UiState { threshold, left, right, cards, shelf: shelf::load(&shelf::path()), ..Default::default() }),
             sessions: Mutex::new(Sessions::default()),
             peeks: Mutex::new(PeekQueue::default()),
             hit: Mutex::new(vec![]),

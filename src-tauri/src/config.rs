@@ -13,6 +13,7 @@ pub struct Config {
     pub hide_in_fullscreen: bool,
     pub left: Vec<String>,
     pub right: Vec<String>,
+    pub cards: Vec<String>,
 }
 
 pub const WIDGETS: [&str; 12] = [
@@ -33,6 +34,7 @@ impl Default for Config {
             hide_in_fullscreen: true,
             left: vec!["volume".into()],
             right: vec!["system".into()],
+            cards: WIDGETS.map(String::from).to_vec(),
         }
     }
 }
@@ -68,8 +70,11 @@ pub fn load_or_create(path: &Path) -> Config {
 
 impl Config {
     pub fn clean(&mut self) {
-        for side in [&mut self.left, &mut self.right] {
+        for side in [&mut self.left, &mut self.right, &mut self.cards] {
             side.retain(|w| WIDGETS.contains(&w.as_str()));
+        }
+        if self.cards.is_empty() {
+            self.cards = WIDGETS.map(String::from).to_vec();
         }
     }
 
@@ -90,7 +95,12 @@ impl Config {
             if side.len() > PER_SIDE {
                 return Err(format!("С каждой стороны не больше {PER_SIDE} капсул"));
             }
-            if let Some(w) = side.iter().find(|w| !WIDGETS.contains(&w.as_str())) {
+        }
+        if self.cards.is_empty() {
+            return Err("Оставь хотя бы одну карточку".into());
+        }
+        for list in [&self.left, &self.right, &self.cards] {
+            if let Some(w) = list.iter().find(|w| !WIDGETS.contains(&w.as_str())) {
                 return Err(format!("Неизвестный виджет: {w}"));
             }
         }
@@ -133,6 +143,9 @@ mod tests {
         assert!(bad(|c| c.port = 80));
         assert!(bad(|c| c.left = vec!["nope".into()]));
         assert!(bad(|c| c.right = vec!["timer".into(); 4]));
+        assert!(bad(|c| c.cards = vec![]));
+        assert!(bad(|c| c.cards = vec!["nope".into()]));
+        assert_eq!(Config::default().cards.len(), WIDGETS.len());
     }
 
     fn tmp(name: &str) -> PathBuf {
@@ -166,9 +179,12 @@ mod tests {
     fn old_config_drops_notify() {
         let p = tmp("notify");
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-        std::fs::write(&p, r#"{"city":"Kazan","left":["notify","volume"],"notify_apps":["telegram"]}"#).unwrap();
+        std::fs::write(&p, r#"{"city":"Kazan","left":["notify","volume"],"cards":["notify","music"],"notify_apps":["telegram"]}"#).unwrap();
         let c = load_or_create(&p);
         assert_eq!(c.left, vec!["volume".to_string()]);
+        assert_eq!(c.cards, vec!["music".to_string()]);
+        std::fs::write(&p, r#"{"city":"Kazan","cards":["notify"]}"#).unwrap();
+        assert_eq!(load_or_create(&p).cards.len(), WIDGETS.len());
         assert!(c.validate().is_ok());
     }
 

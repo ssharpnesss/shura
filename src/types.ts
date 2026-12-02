@@ -72,6 +72,7 @@ export interface State {
   shelf: ShelfItem[];
   left: CardId[];
   right: CardId[];
+  cards: CardId[];
 }
 
 export interface Audio {

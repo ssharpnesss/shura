@@ -223,6 +223,7 @@ if (import.meta.env.DEV) {
       clips: ["git commit -m \"feat: pods\"", "https://github.com/ssharpnesss/shura", "Привет! Как дела?"],
       shelf: [{ path: "C:\\a\\report.pdf", name: "report.pdf", dir: false }, { path: "C:\\a\\shots", name: "shots", dir: true }],
       left: ["volume", "mic"],
+      cards: ["sessions", "music", "weather", "clipboard"],
       right: ["system", "timer"],
     };
     render();

@@ -49,3 +49,19 @@ test("pods_sit_beside_main_and_grow_outward", () => {
   const wide = arrange(1000, { w: 200, h: 34 }, [{ w: 380, h: 188 }], []);
   assert.equal(wide.left[0].x + wide.left[0].w, 400 - GAP);
 });
+
+import { enabled, stepCard } from "../src/cards/order.ts";
+
+test("cards_follow_main_order_and_never_empty", () => {
+  const all = ["sessions", "limits", "music", "clock"];
+  assert.deepEqual(enabled(all, ["clock", "sessions"]), ["sessions", "clock"]);
+  assert.deepEqual(enabled(all, []), all);
+  assert.deepEqual(enabled(all, ["nope"]), all);
+});
+
+test("step_wraps_and_recovers", () => {
+  assert.equal(stepCard(["a", "b"], "b", 1), "a");
+  assert.equal(stepCard(["a", "b"], "a", -1), "b");
+  assert.equal(stepCard(["a"], "a", 1), "a");
+  assert.equal(stepCard(["a", "b"], "zzz", 1), "a");
+});

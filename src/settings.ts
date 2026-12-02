@@ -10,6 +10,7 @@ interface Config {
   hide_in_fullscreen: boolean;
   left: string[];
   right: string[];
+  cards: string[];
 }
 
 const WIDGETS: [string, string][] = [
@@ -33,6 +34,12 @@ const status = document.getElementById("status")!;
 const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
 const slots = (side: string) => [...form.querySelectorAll<HTMLSelectElement>(`select[data-side="${side}"]`)];
 
+const cards = document.getElementById("cards")!;
+cards.innerHTML = WIDGETS.filter(([v]) => v)
+  .map(([v, n]) => `<label class="check"><input type="checkbox" data-card value="${v}" /> ${n}</label>`)
+  .join("");
+const cardBoxes = () => [...cards.querySelectorAll<HTMLInputElement>("input[data-card]")];
+
 for (const sel of form.querySelectorAll("select")) {
   sel.innerHTML = WIDGETS.map(([v, n]) => `<option value="${v}">${n}</option>`).join("");
 }
@@ -51,6 +58,7 @@ async function load() {
   field("show_over").value = c.show_over.join(", ");
   field("hide_in_fullscreen").checked = c.hide_in_fullscreen;
   field("port").value = String(c.port);
+  cardBoxes().forEach((b) => (b.checked = c.cards.includes(b.value)));
   for (const side of ["left", "right"] as const) slots(side).forEach((sel, i) => (sel.value = c[side][i] ?? ""));
   field("autostart").checked = await invoke<boolean>("get_autostart");
 }
@@ -67,6 +75,7 @@ form.addEventListener("submit", async (e) => {
     hide_in_fullscreen: field("hide_in_fullscreen").checked,
     left: slots("left").map((s) => s.value).filter(Boolean),
     right: slots("right").map((s) => s.value).filter(Boolean),
+    cards: cardBoxes().filter((b) => b.checked).map((b) => b.value),
   };
   say("Сохраняю…");
   try {

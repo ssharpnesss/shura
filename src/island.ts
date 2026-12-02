@@ -12,6 +12,7 @@ import { Mascot, compactState } from "./shura";
 import { clock, progress } from "./cards/progress";
 import { left } from "./timer";
 import type { Size } from "./layout";
+import { enabled, stepCard } from "./cards/order";
 
 export const CARDS: CardId[] = [
   "sessions",
@@ -141,13 +142,13 @@ export class Island {
 
   peek(card: CardId, seconds: number) {
     if (this.hovered && this.expanded && this.card !== card) return;
-    this.show(card);
-    this.expand(true);
     clearTimeout(this.peekTimer);
     this.peekTimer = window.setTimeout(() => {
       this.peekTimer = 0;
       if (!this.hovered) this.expand(false);
     }, seconds * 1000);
+    this.show(card);
+    this.expand(true);
   }
 
   private show(card: CardId) {
@@ -157,8 +158,11 @@ export class Island {
 
   private step(d: number) {
     if (!this.expanded) return;
-    const i = (CARDS.indexOf(this.card) + d + CARDS.length) % CARDS.length;
-    this.show(CARDS[i]);
+    this.show(stepCard(this.list(), this.card, d) as CardId);
+  }
+
+  private list(): CardId[] {
+    return enabled(CARDS, this.state?.cards ?? CARDS) as CardId[];
   }
 
   private expand(on: boolean) {
@@ -198,10 +202,12 @@ export class Island {
       if (fresh || !this.mini.el.isConnected) compactEl.querySelector(".mascot-slot")?.append(this.mini.el);
     }
     this.syncMini();
+    const list = this.list();
+    if (!list.includes(this.card) && !this.peekTimer) this.card = list[0];
     paintCard(this.root.querySelector(".card")!, this.card, s);
     put(
       this.root.querySelector(".dots")!,
-      CARDS.map((c) => `<button data-card="${c}" class="${c === this.card ? "on" : ""}" aria-label="${NAMES[c]}"></button>`).join(""),
+      list.map((c) => `<button data-card="${c}" class="${c === this.card ? "on" : ""}" aria-label="${NAMES[c]}"></button>`).join(""),
     );
     this.root.dataset.tone = tone(s);
     this.root.dataset.card = this.card;

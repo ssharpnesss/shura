@@ -1,24 +1,203 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { Island } from "./island";
-import type { Peek, State } from "./types";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { Island, Pod, hold } from "./island";
+import { arrange } from "./layout";
+import { timerBox } from "./cards/widgets";
+import { pause, pomodoro, resume, start, tick, idle } from "./timer";
+import type { CardId, Peek, State } from "./types";
 
-const island = new Island(
-  document.getElementById("island")!,
-  (rect) => invoke("set_hit_rect", { rect }).catch(() => {}),
-  (cmd) => invoke("media_control", { cmd }).catch(() => {}),
-  () => invoke("show_settings").catch(() => {}),
-);
+const FLASH = 2;
+let state: State | null = null;
+let pods: Pod[] = [];
+let podKey = "";
+let peekSeconds = 4;
 
-listen<State>("state", (e) => island.setState(e.payload));
-listen<boolean>("hover", (e) => island.setHover(e.payload));
-listen<Peek>("peek", (e) => island.peek(e.payload.card, e.payload.seconds));
-invoke<State>("get_state").then((s) => island.setState(s)).catch(() => {});
+let ready = false;
+const island = new Island(document.getElementById("island")!, relayout, () => invoke("show_settings").catch(() => {}));
+ready = true;
+
+function relayout() {
+  if (!ready) return;
+  const r = arrange(
+    document.documentElement.clientWidth,
+    island.size,
+    pods.filter((p) => p.id.startsWith("L")).map((p) => p.size()),
+    pods.filter((p) => p.id.startsWith("R")).map((p) => p.size()),
+  );
+  const rects = [{ id: "main", rect: r.main }];
+  for (const [side, list] of [["L", r.left], ["R", r.right]] as const) {
+    pods
+      .filter((p) => p.id.startsWith(side))
+      .forEach((p, i) => {
+        const b = list[i];
+        Object.assign(p.el.style, { left: `${b.x}px`, width: `${b.w}px`, height: `${b.h}px` });
+        rects.push({ id: p.id, rect: b });
+      });
+  }
+  invoke("set_hit_rects", { rects }).catch(() => {});
+}
+
+function syncPods(s: State) {
+  const key = `${s.left.join()}|${s.right.join()}`;
+  if (key === podKey) return;
+  podKey = key;
+  pods.forEach((p) => p.el.remove());
+  pods = [
+    ...s.left.map((c, i) => new Pod(`L${i}`, c, relayout)),
+    ...s.right.map((c, i) => new Pod(`R${i}`, c, relayout)),
+  ];
+  pods.forEach((p) => document.body.append(p.el));
+}
+
+function render() {
+  if (!state) return;
+  syncPods(state);
+  island.setState(state);
+  pods.forEach((p) => p.setState(state!));
+  relayout();
+}
+
+function peek(card: CardId, seconds: number) {
+  const pod = pods.find((p) => p.card === card);
+  if (pod) pod.peek(seconds);
+  else island.peek(card, seconds);
+}
+
+const hovered = () => island.hover || pods.some((p) => p.hover);
+
+listen<State>("state", (e) => {
+  state = e.payload;
+  render();
+});
+
+listen<Partial<State>>("patch", (e) => {
+  if (!state) return;
+  const prev = state.audio;
+  state = { ...state, ...e.payload };
+  const a = e.payload.audio;
+  if (a && prev.outputs.length && !hovered()) {
+    if (a.volume !== prev.volume || a.muted !== prev.muted) peek("volume", FLASH);
+    else if (a.mic_muted !== prev.mic_muted) peek("mic", FLASH);
+  }
+  render();
+});
+
+listen<string | null>("hover", (e) => {
+  island.setHover(e.payload === "main");
+  pods.forEach((p) => p.setHover(e.payload === p.id));
+});
+
+listen<Peek>("peek", (e) => {
+  peekSeconds = e.payload.seconds;
+  peek(e.payload.card, e.payload.seconds);
+});
+
+invoke<State>("get_state")
+  .then((s) => {
+    state = s;
+    render();
+  })
+  .catch(() => {});
+
+window.addEventListener("resize", relayout);
+
+getCurrentWebview()
+  .onDragDropEvent((e) => {
+    if (e.payload.type === "enter") peek("shelf", peekSeconds);
+    if (e.payload.type === "drop" && e.payload.paths.length) {
+      invoke("shelf_add", { paths: e.payload.paths }).catch(() => {});
+      peek("shelf", FLASH);
+    }
+  })
+  .catch(() => {});
+
+function beep() {
+  const ctx = new AudioContext();
+  [0, 0.25, 0.5].forEach((at) => {
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.frequency.value = 880;
+    g.gain.setValueAtTime(0.15, ctx.currentTime + at);
+    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + at + 0.2);
+    o.connect(g).connect(ctx.destination);
+    o.start(ctx.currentTime + at);
+    o.stop(ctx.currentTime + at + 0.2);
+  });
+  setTimeout(() => ctx.close(), 1500);
+}
+
+setInterval(() => {
+  if (!timerBox.t.running) return;
+  const r = tick(timerBox.t, Date.now());
+  timerBox.t = r.timer;
+  if (r.done) {
+    if (r.done === "timer") timerBox.doneAt = Date.now();
+    beep();
+    peek("timer", peekSeconds);
+  }
+  render();
+}, 1000);
+
+const TIMER: Record<string, (arg: string) => void> = {
+  "t-start": (m) => (timerBox.t = start(Number(m) * 60, Date.now())),
+  "t-pomo": () => (timerBox.t = pomodoro(Date.now())),
+  "t-pause": () => (timerBox.t = pause(timerBox.t, Date.now())),
+  "t-resume": () => (timerBox.t = resume(timerBox.t, Date.now())),
+  "t-reset": () => (timerBox.t = idle()),
+};
+
+const ACT: Record<string, (arg: string) => Promise<unknown>> = {
+  mute: () => invoke("toggle_mute"),
+  mic: () => invoke("toggle_mic"),
+  out: (id) => invoke("set_output", { id }),
+  clip: (i) => invoke("clip_copy", { index: Number(i) }),
+  "shelf-rm": (path) => invoke("shelf_remove", { path }),
+  "shelf-clear": () => invoke("shelf_remove", { path: null }),
+  "notes-clear": () => invoke("notes_clear"),
+};
+
+document.addEventListener("click", (e) => {
+  const t = e.target as HTMLElement;
+  const m = t.closest<HTMLElement>("[data-media]");
+  if (m) invoke("media_control", { cmd: m.dataset.media }).catch(() => {});
+  const a = t.closest<HTMLElement>("[data-act]");
+  if (!a) return;
+  const name = a.dataset.act!;
+  const arg = a.dataset.arg ?? "";
+  if (TIMER[name]) {
+    TIMER[name](arg);
+    render();
+  } else ACT[name]?.(arg).catch(() => {});
+  if (name === "clip") a.classList.add("copied");
+});
+
+document.addEventListener("input", (e) => {
+  const t = e.target as HTMLInputElement;
+  if (!t.matches("[data-vol]")) return;
+  t.style.setProperty("--v", `${t.value}%`);
+  invoke("set_volume", { value: Number(t.value) / 100 }).catch(() => {});
+});
+
+document.addEventListener("pointerdown", (e) => {
+  const t = e.target as HTMLElement;
+  if (t.matches("[data-vol]")) hold(t);
+  const tile = t.closest<HTMLElement>(".tile[data-path]");
+  if (tile && !t.closest(".x") && e.button === 0) {
+    e.preventDefault();
+    invoke("shelf_drag", { path: tile.dataset.path }).catch(() => {});
+  }
+});
+
+document.addEventListener("pointerup", () => {
+  hold(null);
+  render();
+});
 
 if (import.meta.env.DEV) {
   (window as any).__fake = () => {
     const t = Math.floor(Date.now() / 1000);
-    island.setState({
+    state = {
       weather: { value: { temp: -5.9, code: 3, min: -6.2, max: -3.1, hourly: [{ time: "22:00", temp: -5.9, code: 3 }, { time: "23:00", temp: -6, code: 3 }, { time: "00:00", temp: -6.2, code: 71 }, { time: "01:00", temp: -6.4, code: 71 }] }, error: null },
       github: {
         value: {
@@ -39,7 +218,16 @@ if (import.meta.env.DEV) {
         { id: "b", cwd: "C:\\code\\bot", status: "Working", started: t - 300, last_event: t, kind: "Reading", action: "Читает app-sidebar.tsx", last: { text: "Прочитал dropdown-menu.tsx", meta: "257 строк" } },
       ],
       threshold: 80,
-    });
+      audio: { volume: 0.42, muted: false, output: "a", outputs: [{ id: "a", name: "Динамики" }, { id: "b", name: "Наушники" }], mic: true, mic_muted: false, mic_users: ["Discord"] },
+      sys: { cpu: 23, ram_used: 10e9, ram_total: 17e9, gpu: { name: "GeForce GTX 1650", load: 41, temp: 64, vram_used: 2e9, vram_total: 4.29e9 }, battery: null },
+      net: { vpn: "need_vpn_tun", proxy: null, down: 1_250_000, up: 84_000, online: true },
+      clips: ["git commit -m \"feat: pods\"", "https://github.com/ssharpnesss/shura", "Привет! Как дела?"],
+      shelf: [{ path: "C:\\a\\report.pdf", name: "report.pdf", dir: false }, { path: "C:\\a\\shots", name: "shots", dir: true }],
+      notes: [{ id: 1, app: "Telegram", title: "Паша", body: "Скинь билд, гляну вечером", time: t - 120 }],
+      left: ["volume", "mic"],
+      right: ["system", "timer"],
+    };
+    render();
   };
   (window as any).__island = island;
 }

@@ -31,6 +31,22 @@
       </section>
 
       <section>
+        <h2>Боковые капсулы</h2>
+        <div class="slots"><span>Слева</span><select data-side="left"></select><select data-side="left"></select><select data-side="left"></select></div>
+        <div class="slots"><span>Справа</span><select data-side="right"></select><select data-side="right"></select><select data-side="right"></select></div>
+        <p class="hint">Маленькие капсулы рядом с основной. Наведи мышь, и капсула раскроется в свою карточку. Слева первая капсула ближе к центру.</p>
+      </section>
+
+      <section>
+        <h2>Уведомления</h2>
+        <label>
+          Показывать из приложений
+          <input name="notify_apps" autocomplete="off" placeholder="пусто — из всех" />
+        </label>
+        <p class="hint">Части названий через запятую, например <code>telegram, discord</code>. Чтобы не было двойных всплывашек, отключи для этих приложений баннеры в «Параметры → Система → Уведомления». В Telegram Desktop включи «Использовать системные уведомления».</p>
+      </section>
+
+      <section>
         <h2>Капсула</h2>
         <label>Показывать уведомление <span class="unit"><input name="peek_seconds" type="number" min="1" max="60" /> сек</span></label>
         <label class="check"><input name="hide_in_fullscreen" type="checkbox" /> Прятать над полноэкранными играми и видео</label>

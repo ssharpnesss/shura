@@ -29,7 +29,7 @@
         "title": "shura — настройки",
         "url": "settings.html",
         "width": 440,
-        "height": 760,
+        "height": 900,
         "resizable": false,
         "visible": false,
         "center": true,

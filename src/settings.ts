@@ -8,11 +8,36 @@ interface Config {
   peek_seconds: number;
   show_over: string[];
   hide_in_fullscreen: boolean;
+  left: string[];
+  right: string[];
+  notify_apps: string[];
 }
+
+const WIDGETS: [string, string][] = [
+  ["", "—"],
+  ["volume", "Звук"],
+  ["mic", "Микрофон"],
+  ["timer", "Таймер"],
+  ["system", "Система"],
+  ["network", "Сеть и VPN"],
+  ["notify", "Уведомления"],
+  ["clipboard", "Буфер обмена"],
+  ["shelf", "Полка для файлов"],
+  ["music", "Музыка"],
+  ["weather", "Погода"],
+  ["limits", "Лимиты Claude"],
+  ["sessions", "Сессии Claude"],
+  ["github", "GitHub"],
+];
 
 const form = document.getElementById("form") as HTMLFormElement;
 const status = document.getElementById("status")!;
 const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
+const slots = (side: string) => [...form.querySelectorAll<HTMLSelectElement>(`select[data-side="${side}"]`)];
+
+for (const sel of form.querySelectorAll("select")) {
+  sel.innerHTML = WIDGETS.map(([v, n]) => `<option value="${v}">${n}</option>`).join("");
+}
 
 function say(text: string, error = false) {
   status.textContent = text;
@@ -28,6 +53,8 @@ async function load() {
   field("show_over").value = c.show_over.join(", ");
   field("hide_in_fullscreen").checked = c.hide_in_fullscreen;
   field("port").value = String(c.port);
+  for (const side of ["left", "right"] as const) slots(side).forEach((sel, i) => (sel.value = c[side][i] ?? ""));
+  field("notify_apps").value = c.notify_apps.join(", ");
   field("autostart").checked = await invoke<boolean>("get_autostart");
 }
 
@@ -41,6 +68,9 @@ form.addEventListener("submit", async (e) => {
     show_over: field("show_over").value.split(",").map((s) => s.trim()).filter(Boolean),
     port: Number(field("port").value),
     hide_in_fullscreen: field("hide_in_fullscreen").checked,
+    left: slots("left").map((s) => s.value).filter(Boolean),
+    right: slots("right").map((s) => s.value).filter(Boolean),
+    notify_apps: field("notify_apps").value.split(",").map((s) => s.trim()).filter(Boolean),
   };
   say("Сохраняю…");
   try {

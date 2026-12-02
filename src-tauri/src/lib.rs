@@ -1,9 +1,15 @@
+pub mod audio;
 pub mod claude;
+pub mod clip;
 pub mod config;
 pub mod github;
 pub mod media;
+pub mod net;
+pub mod notify;
 pub mod peek;
 pub mod server;
+pub mod shelf;
+pub mod sys;
 pub mod usage;
 pub mod weather;
 pub mod winapi;
@@ -12,13 +18,13 @@ use claude::{LimitAlert, Limits, PeekReason, SessionStatus, Sessions};
 use config::Config;
 use media::MediaState;
 use peek::PeekQueue;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, State as TState, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State as TState, WebviewWindow};
 use weather::{Polled, Weather};
 use winapi::Rect;
 
@@ -31,6 +37,20 @@ struct UiState {
     limits_error: Option<String>,
     sessions: Vec<claude::Session>,
     threshold: f64,
+    audio: audio::AudioState,
+    sys: sys::SysState,
+    net: net::NetState,
+    clips: Vec<String>,
+    shelf: Vec<shelf::Item>,
+    notes: Vec<notify::Note>,
+    left: Vec<String>,
+    right: Vec<String>,
+}
+
+#[derive(Clone, Deserialize)]
+struct Hit {
+    id: String,
+    rect: Rect,
 }
 
 struct Shared {
@@ -41,7 +61,8 @@ struct Shared {
     sessions: Mutex<Sessions>,
     alert: Mutex<LimitAlert>,
     peeks: Mutex<PeekQueue>,
-    hit: Mutex<Rect>,
+    hit: Mutex<Vec<Hit>>,
+    audio: Mutex<Option<Sender<audio::Cmd>>>,
 }
 
 #[derive(Clone, Serialize)]
@@ -61,6 +82,11 @@ fn emit_state(app: &AppHandle) {
     let _ = app.emit("state", ui.clone());
 }
 
+fn emit_patch<T: Serialize + Clone>(app: &AppHandle, key: &str, value: T, store: impl FnOnce(&mut UiState, T)) {
+    store(&mut app.state::<Shared>().ui.lock().unwrap(), value.clone());
+    let _ = app.emit("patch", serde_json::json!({ key: value }));
+}
+
 fn push_peek(app: &AppHandle, r: PeekReason) {
     app.state::<Shared>().peeks.lock().unwrap().push(r);
 }
@@ -70,6 +96,8 @@ fn card_for(r: &PeekReason) -> &'static str {
         PeekReason::SessionDone(_) | PeekReason::SessionPermission(_) => "sessions",
         PeekReason::Limit => "limits",
         PeekReason::Track => "music",
+        PeekReason::Notify => "notify",
+        PeekReason::Heat => "system",
     }
 }
 
@@ -81,8 +109,76 @@ fn get_state(sh: TState<Shared>) -> UiState {
 }
 
 #[tauri::command]
-fn set_hit_rect(rect: Rect, sh: TState<Shared>) {
-    *sh.hit.lock().unwrap() = rect;
+fn set_hit_rects(rects: Vec<Hit>, sh: TState<Shared>) {
+    *sh.hit.lock().unwrap() = rects;
+}
+
+fn audio_send(sh: &Shared, cmd: audio::Cmd) {
+    if let Some(tx) = sh.audio.lock().unwrap().as_ref() {
+        let _ = tx.send(cmd);
+    }
+}
+
+#[tauri::command]
+fn set_volume(value: f32, sh: TState<Shared>) {
+    audio_send(&sh, audio::Cmd::Volume(value));
+}
+
+#[tauri::command]
+fn toggle_mute(sh: TState<Shared>) {
+    audio_send(&sh, audio::Cmd::Mute);
+}
+
+#[tauri::command]
+fn toggle_mic(sh: TState<Shared>) {
+    audio_send(&sh, audio::Cmd::Mic);
+}
+
+#[tauri::command]
+fn set_output(id: String, sh: TState<Shared>) {
+    audio_send(&sh, audio::Cmd::Output(id));
+}
+
+#[tauri::command]
+fn clip_copy(index: usize, sh: TState<Shared>) -> Result<(), String> {
+    let text = sh.ui.lock().unwrap().clips.get(index).cloned().ok_or("Нет такой записи")?;
+    clip::copy(&text)
+}
+
+fn set_shelf(app: &AppHandle, items: Vec<shelf::Item>) {
+    shelf::save(&shelf::path(), &items);
+    emit_patch(app, "shelf", items, |u, v| u.shelf = v);
+}
+
+#[tauri::command]
+fn shelf_add(paths: Vec<String>, app: AppHandle) {
+    let mut items = app.state::<Shared>().ui.lock().unwrap().shelf.clone();
+    shelf::add(&mut items, &paths);
+    set_shelf(&app, items);
+}
+
+#[tauri::command]
+fn shelf_remove(path: Option<String>, app: AppHandle) {
+    let mut items = app.state::<Shared>().ui.lock().unwrap().shelf.clone();
+    items.retain(|i| path.as_ref().is_some_and(|p| p != &i.path));
+    set_shelf(&app, items);
+}
+
+#[tauri::command]
+fn shelf_drag(path: String, app: AppHandle) -> Result<(), String> {
+    let win = app.get_webview_window("island").ok_or("нет окна")?;
+    let hwnd = win.hwnd().map_err(|e| e.to_string())?.0 as isize;
+    app.run_on_main_thread(move || {
+        if let Err(e) = shelf::drag_out(hwnd as *mut std::ffi::c_void, &path) {
+            eprintln!("shura: перетаскивание: {e}");
+        }
+    })
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn notes_clear(app: AppHandle) {
+    emit_patch(&app, "notes", Vec::<notify::Note>::new(), |u, v| u.notes = v);
 }
 
 #[tauri::command]
@@ -105,7 +201,12 @@ async fn save_config(cfg: Config, app: AppHandle) -> Result<(), String> {
     config::save(&config::default_path(), &cfg)?;
     let sh = app.state::<Shared>();
     sh.alert.lock().unwrap().threshold = cfg.limit_threshold;
-    sh.ui.lock().unwrap().threshold = cfg.limit_threshold;
+    {
+        let mut ui = sh.ui.lock().unwrap();
+        ui.threshold = cfg.limit_threshold;
+        ui.left = cfg.left.clone();
+        ui.right = cfg.right.clone();
+    }
     *sh.cfg.lock().unwrap() = cfg;
     for w in sh.wake.lock().unwrap().iter() {
         let _ = w.send(());
@@ -249,6 +350,45 @@ fn spawn_pollers(app: &AppHandle) {
     });
     *app.state::<Shared>().usage_wake.lock().unwrap() = Some(usage);
     let a = app.clone();
+    let tx = audio::spawn(move |s| emit_patch(&a, "audio", s, |u, v| u.audio = v));
+    *app.state::<Shared>().audio.lock().unwrap() = Some(tx);
+    let a = app.clone();
+    std::thread::spawn(move || {
+        let mut probe = sys::Probe::new();
+        let mut meter = net::Meter::default();
+        let mut heat = sys::HeatAlert::default();
+        loop {
+            let s = probe.read();
+            if heat.check(&s) {
+                push_peek(&a, PeekReason::Heat);
+            }
+            emit_patch(&a, "sys", s, |u, v| u.sys = v);
+            emit_patch(&a, "net", meter.read(), |u, v| u.net = v);
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    });
+    let a = app.clone();
+    clip::spawn(move |t| {
+        let mut list = a.state::<Shared>().ui.lock().unwrap().clips.clone();
+        if clip::push(&mut list, t) {
+            emit_patch(&a, "clips", list, |u, v| u.clips = v);
+        }
+    });
+    let a = app.clone();
+    let b = app.clone();
+    notify::spawn(
+        move || a.state::<Shared>().cfg.lock().unwrap().notify_apps.clone(),
+        move |new| {
+            let mut list = b.state::<Shared>().ui.lock().unwrap().notes.clone();
+            for n in new.into_iter().rev() {
+                list.insert(0, n);
+            }
+            list.truncate(notify::KEEP);
+            emit_patch(&b, "notes", list, |u, v| u.notes = v);
+            push_peek(&b, PeekReason::Notify);
+        },
+    );
+    let a = app.clone();
     media::spawn(move |m, changed| {
         if changed {
             push_peek(&a, PeekReason::Track);
@@ -260,7 +400,7 @@ fn spawn_pollers(app: &AppHandle) {
 
 fn spawn_window_loop(app: AppHandle, win: WebviewWindow) {
     std::thread::spawn(move || {
-        let mut hovered = false;
+        let mut hovered: Option<String> = None;
         let mut fullscreen = false;
         let mut peek_until = Instant::now();
         let mut tick: u64 = 0;
@@ -272,11 +412,17 @@ fn spawn_window_loop(app: AppHandle, win: WebviewWindow) {
 
             if !fullscreen {
                 if let (Some(c), Ok(pos), Ok(scale)) = (winapi::cursor_pos(), win.outer_position(), win.scale_factor()) {
-                    let inside = winapi::hit(*sh.hit.lock().unwrap(), scale, (pos.x, pos.y), c);
+                    let inside = sh
+                        .hit
+                        .lock()
+                        .unwrap()
+                        .iter()
+                        .find(|h| winapi::hit(h.rect, scale, (pos.x, pos.y), c))
+                        .map(|h| h.id.clone());
                     if inside != hovered {
+                        let _ = win.set_ignore_cursor_events(inside.is_none());
+                        let _ = app.emit("hover", inside.clone());
                         hovered = inside;
-                        let _ = win.set_ignore_cursor_events(!inside);
-                        let _ = app.emit("hover", inside);
                     }
                 }
             }
@@ -303,7 +449,7 @@ fn spawn_window_loop(app: AppHandle, win: WebviewWindow) {
                     let valid = |r: &PeekReason| match r {
                         PeekReason::SessionDone(id) => sessions.get(id).is_some_and(|s| s.status == SessionStatus::WaitingUser),
                         PeekReason::SessionPermission(id) => sessions.get(id).is_some_and(|s| s.status == SessionStatus::WaitingPermission),
-                        PeekReason::Limit | PeekReason::Track => true,
+                        PeekReason::Limit | PeekReason::Track | PeekReason::Notify | PeekReason::Heat => true,
                     };
                     let next = sh.peeks.lock().unwrap().pop_ready(fullscreen, valid);
                     drop(sessions);
@@ -323,11 +469,13 @@ fn spawn_window_loop(app: AppHandle, win: WebviewWindow) {
     });
 }
 
+const WIN_H: f64 = 260.0;
+
 fn place(win: &WebviewWindow) -> tauri::Result<()> {
     if let Some(mon) = win.primary_monitor()? {
-        let size = win.outer_size()?;
-        let x = mon.position().x + (mon.size().width as i32 - size.width as i32) / 2;
-        win.set_position(PhysicalPosition::new(x, mon.position().y))?;
+        let h = (WIN_H * mon.scale_factor()).round() as u32;
+        win.set_size(PhysicalSize::new(mon.size().width, h))?;
+        win.set_position(PhysicalPosition::new(mon.position().x, mon.position().y))?;
     }
     Ok(())
 }
@@ -337,22 +485,33 @@ pub fn run() {
     let cfg = config::load_or_create(&config::default_path());
     let threshold = cfg.limit_threshold;
     let port = cfg.port;
+    let (left, right) = (cfg.left.clone(), cfg.right.clone());
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|_, _, _| {}))
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .manage(Shared {
             alert: Mutex::new(LimitAlert::new(threshold)),
-            ui: Mutex::new(UiState { threshold, ..Default::default() }),
+            ui: Mutex::new(UiState { threshold, left, right, shelf: shelf::load(&shelf::path()), ..Default::default() }),
             sessions: Mutex::new(Sessions::default()),
             peeks: Mutex::new(PeekQueue::default()),
-            hit: Mutex::new(Rect::default()),
+            hit: Mutex::new(vec![]),
+            audio: Mutex::new(None),
             cfg: Mutex::new(cfg),
             wake: Mutex::new(vec![]),
             usage_wake: Mutex::new(None),
         })
         .invoke_handler(tauri::generate_handler![
             get_state,
-            set_hit_rect,
+            set_hit_rects,
+            set_volume,
+            toggle_mute,
+            toggle_mic,
+            set_output,
+            clip_copy,
+            shelf_add,
+            shelf_remove,
+            shelf_drag,
+            notes_clear,
             media_control,
             get_config,
             save_config,

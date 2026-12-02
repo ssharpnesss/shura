@@ -35,6 +35,8 @@ fn key(r: &PeekReason) -> &str {
         PeekReason::SessionDone(id) | PeekReason::SessionPermission(id) => id,
         PeekReason::Limit => "\0limit",
         PeekReason::Track => "\0track",
+        PeekReason::Notify => "\0notify",
+        PeekReason::Heat => "\0heat",
     }
 }
 

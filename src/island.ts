@@ -4,19 +4,59 @@ import { limits } from "./cards/limits";
 import { music } from "./cards/music";
 import { github } from "./cards/github";
 import { weather } from "./cards/weather";
+import { clipboard, mic, network, notify, shelf, system, timer, timerBox, volume } from "./cards/widgets";
+import { PILLS } from "./cards/pills";
 import { Live, liveSession } from "./live";
 import { renderHalftone } from "./cards/halftone";
 import { Mascot, compactState } from "./shura";
 import { clock, progress } from "./cards/progress";
+import { left } from "./timer";
+import type { Size } from "./layout";
 
-export const CARDS: CardId[] = ["sessions", "limits", "music", "github", "weather"];
-const RENDER: Record<CardId, (s: State) => string> = { sessions, limits, music, github, weather };
-const NAMES: Record<CardId, string> = {
+export const CARDS: CardId[] = [
+  "sessions",
+  "limits",
+  "music",
+  "github",
+  "weather",
+  "volume",
+  "mic",
+  "shelf",
+  "clipboard",
+  "timer",
+  "system",
+  "network",
+  "notify",
+];
+export const RENDER: Record<CardId, (s: State) => string> = {
+  sessions,
+  limits,
+  music,
+  github,
+  weather,
+  volume,
+  mic,
+  shelf,
+  clipboard,
+  timer,
+  system,
+  network,
+  notify,
+};
+export const NAMES: Record<CardId, string> = {
   sessions: "Сессии",
   limits: "Лимиты",
   music: "Музыка",
   github: "GitHub",
   weather: "Погода",
+  volume: "Звук",
+  mic: "Микрофон",
+  shelf: "Полка",
+  clipboard: "Буфер обмена",
+  timer: "Таймер",
+  system: "Система",
+  network: "Сеть",
+  notify: "Уведомления",
 };
 
 const COLLAPSED = { w: 200, h: 34 };
@@ -25,7 +65,26 @@ const LIVE_H = 54;
 const LIVE_PAD = 44;
 const HOVER_DELAY = 300;
 
-export type Rect = { x: number; y: number; w: number; h: number };
+const html = new WeakMap<Element, string>();
+let holding: Element | null = null;
+
+export function hold(el: Element | null) {
+  holding = el;
+}
+
+export function put(el: Element, h: string): boolean {
+  if (html.get(el) === h) return false;
+  if (holding && el.contains(holding)) return false;
+  html.set(el, h);
+  el.innerHTML = h;
+  return true;
+}
+
+export function paintCard(el: Element, card: CardId, s: State) {
+  if (!put(el, RENDER[card](s))) return;
+  const canvas = el.querySelector<HTMLCanvasElement>(".halftone");
+  if (canvas) renderHalftone(canvas, Number(canvas.dataset.code));
+}
 
 export class Island {
   private card: CardId = "sessions";
@@ -39,26 +98,35 @@ export class Island {
   private mini = new Mascot();
   private miniOn = false;
   private progTimer = 0;
+  size: Size = COLLAPSED;
 
   constructor(
     private root: HTMLElement,
-    private onRect: (r: Rect) => void,
-    private onMedia: (cmd: string) => void,
+    private onResize: () => void,
     private onSettings: () => void,
   ) {
     root.innerHTML = `<div class="compact"></div><div class="full"><div class="card"></div><div class="dots"></div><button class="gear" aria-label="Настройки">⚙</button></div>`;
     this.live = new Live(() => this.layout());
     root.prepend(this.live.el);
-    root.addEventListener("wheel", (e) => this.step(e.deltaY > 0 ? 1 : -1), { passive: true });
+    root.addEventListener(
+      "wheel",
+      (e) => {
+        if (scrollable(e.target as HTMLElement)) return;
+        this.step(e.deltaY > 0 ? 1 : -1);
+      },
+      { passive: true },
+    );
     root.addEventListener("click", (e) => {
       const t = e.target as HTMLElement;
-      const dot = t.closest<HTMLElement>("[data-card]");
+      const dot = t.closest<HTMLElement>(".dots [data-card]");
       if (dot) this.show(dot.dataset.card as CardId);
       if (t.closest(".gear")) this.onSettings();
-      const m = t.closest<HTMLElement>("[data-media]");
-      if (m) this.onMedia(m.dataset.media!);
     });
     this.layout();
+  }
+
+  get hover() {
+    return this.hovered;
   }
 
   setState(s: State) {
@@ -67,6 +135,7 @@ export class Island {
   }
 
   setHover(on: boolean) {
+    if (on === this.hovered) return;
     this.hovered = on;
     clearTimeout(this.hoverTimer);
     if (on) this.hoverTimer = window.setTimeout(() => this.expand(true), HOVER_DELAY);
@@ -74,6 +143,7 @@ export class Island {
   }
 
   peek(card: CardId, seconds: number) {
+    if (this.hovered && this.expanded && this.card !== card) return;
     this.show(card);
     this.expand(true);
     clearTimeout(this.peekTimer);
@@ -115,30 +185,30 @@ export class Island {
     this.syncProgress();
     this.root.style.width = `${size.w}px`;
     this.root.style.height = `${size.h}px`;
-    const x = (document.documentElement.clientWidth - size.w) / 2;
-    this.onRect({ x, y: 0, w: size.w, h: size.h });
+    this.size = size;
+    this.onResize();
   }
 
   private render() {
     const s = this.state;
     if (!s) return;
     const cs = compactState(s.sessions, hot(s), s.media.playing);
-    this.root.querySelector(".compact")!.innerHTML = compact(s, cs !== null);
+    const compactEl = this.root.querySelector(".compact")!;
+    const fresh = put(compactEl, compact(s, cs !== null));
     this.miniOn = cs !== null;
     if (cs) {
       this.mini.set(cs);
-      this.root.querySelector(".mascot-slot")!.append(this.mini.el);
+      if (fresh || !this.mini.el.isConnected) compactEl.querySelector(".mascot-slot")?.append(this.mini.el);
     }
     this.syncMini();
-    this.root.querySelector(".card")!.innerHTML = RENDER[this.card](s);
-    this.root.querySelector(".dots")!.innerHTML = CARDS.map(
-      (c) => `<button data-card="${c}" class="${c === this.card ? "on" : ""}" aria-label="${NAMES[c]}"></button>`,
-    ).join("");
+    paintCard(this.root.querySelector(".card")!, this.card, s);
+    put(
+      this.root.querySelector(".dots")!,
+      CARDS.map((c) => `<button data-card="${c}" class="${c === this.card ? "on" : ""}" aria-label="${NAMES[c]}"></button>`).join(""),
+    );
     this.root.dataset.tone = tone(s);
     this.root.dataset.card = this.card;
-    const canvas = this.root.querySelector<HTMLCanvasElement>(".halftone");
-    if (canvas) renderHalftone(canvas, Number(canvas.dataset.code));
-    artColor(s.media.art).then((c) => this.root.style.setProperty("--art", c ?? "#ff5f8f"));
+    artColor(s.media.art).then((c) => document.documentElement.style.setProperty("--art", c ?? "#ff5f8f"));
     this.syncProgress();
     const ls = liveSession(s.sessions);
     if (ls) this.live.update(ls);
@@ -173,16 +243,98 @@ export class Island {
   }
 }
 
+const POD = { h: 34, open: { w: 380, h: 188 }, min: 44, pad: 24 };
+
+export class Pod {
+  readonly el: HTMLElement;
+  private pill: HTMLElement;
+  private body: HTMLElement;
+  private expanded = false;
+  private hovered = false;
+  private hoverTimer = 0;
+  private peekTimer = 0;
+  private state: State | null = null;
+  private pillW = POD.min;
+
+  constructor(
+    readonly id: string,
+    readonly card: CardId,
+    private onResize: () => void,
+  ) {
+    this.el = document.createElement("div");
+    this.el.className = "pod";
+    this.el.dataset.card = card;
+    this.el.innerHTML = `<div class="p-pill"><span class="p-in"></span></div><div class="p-full"><div class="card"></div></div>`;
+    this.pill = this.el.querySelector(".p-in")!;
+    this.body = this.el.querySelector(".card")!;
+  }
+
+  get hover() {
+    return this.hovered;
+  }
+
+  size(): Size {
+    return this.expanded ? POD.open : { w: this.pillW, h: POD.h };
+  }
+
+  setState(s: State) {
+    this.state = s;
+    put(this.pill, PILLS[this.card](s));
+    if (this.expanded) paintCard(this.body, this.card, s);
+    const w = Math.max(POD.min, Math.ceil(this.pill.getBoundingClientRect().width) + POD.pad);
+    if (w !== this.pillW) {
+      this.pillW = w;
+      if (!this.expanded) this.onResize();
+    }
+  }
+
+  setHover(on: boolean) {
+    if (on === this.hovered) return;
+    this.hovered = on;
+    clearTimeout(this.hoverTimer);
+    if (on) this.hoverTimer = window.setTimeout(() => this.expand(true), HOVER_DELAY);
+    else if (!this.peekTimer) this.expand(false);
+  }
+
+  peek(seconds: number) {
+    this.expand(true);
+    clearTimeout(this.peekTimer);
+    this.peekTimer = window.setTimeout(() => {
+      this.peekTimer = 0;
+      if (!this.hovered) this.expand(false);
+    }, seconds * 1000);
+  }
+
+  private expand(on: boolean) {
+    if (this.expanded === on) return;
+    this.expanded = on;
+    this.el.classList.toggle("open", on);
+    if (on && this.state) paintCard(this.body, this.card, this.state);
+    this.onResize();
+  }
+}
+
+function scrollable(t: HTMLElement): boolean {
+  const box = t.closest<HTMLElement>(".scroll");
+  return !!box && box.scrollHeight > box.clientHeight;
+}
+
 function compact(s: State, mini: boolean): string {
   const m = s.media;
-  const left = m.title
+  const art = m.title
     ? m.art
       ? `<img class="mini-art${m.playing ? " playing" : ""}" src="${m.art}" alt="">`
       : `<span class="note">♪</span>`
     : "";
+  const t = timerBox.t;
   const p = s.limits?.five_hour?.used_percentage;
-  const right = p == null ? "" : `<span class="mini-pct">${Math.round(p)}%</span>`;
-  return `<span class="side">${left}</span>${mini ? `<span class="mascot-slot"></span>` : ""}<span class="side">${right}</span>`;
+  const right =
+    t.running && !s.left.includes("timer") && !s.right.includes("timer")
+      ? `<span class="mini-pct">${clock(left(t, Date.now()))}</span>`
+      : p == null
+        ? ""
+        : `<span class="mini-pct">${Math.round(p)}%</span>`;
+  return `<span class="side">${art}</span>${mini ? `<span class="mascot-slot"></span>` : ""}<span class="side">${right}</span>`;
 }
 
 let artCache: [string, string | null] = ["", null];
@@ -224,5 +376,6 @@ function hot(s: State): boolean {
 
 function tone(s: State): string {
   const perm = s.sessions.some((x) => x.status === "WaitingPermission");
-  return hot(s) || perm ? "warn" : "ok";
+  const heat = (s.sys.gpu?.temp ?? 0) >= 85;
+  return hot(s) || perm || heat ? "warn" : "ok";
 }

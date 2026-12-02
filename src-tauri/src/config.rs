@@ -11,7 +11,16 @@ pub struct Config {
     pub peek_seconds: u64,
     pub show_over: Vec<String>,
     pub hide_in_fullscreen: bool,
+    pub left: Vec<String>,
+    pub right: Vec<String>,
+    pub notify_apps: Vec<String>,
 }
+
+pub const WIDGETS: [&str; 13] = [
+    "sessions", "limits", "music", "github", "weather", "volume", "mic", "shelf", "clipboard", "timer", "system",
+    "network", "notify",
+];
+pub const PER_SIDE: usize = 3;
 
 impl Default for Config {
     fn default() -> Self {
@@ -23,6 +32,9 @@ impl Default for Config {
             peek_seconds: 4,
             show_over: ["Code.exe", "Cursor.exe", "WindowsTerminal.exe"].map(String::from).to_vec(),
             hide_in_fullscreen: true,
+            left: vec!["volume".into()],
+            right: vec!["system".into()],
+            notify_apps: vec!["telegram".into(), "discord".into()],
         }
     }
 }
@@ -66,6 +78,14 @@ impl Config {
         if self.port < 1024 {
             return Err("Порт: от 1024 до 65535".into());
         }
+        for side in [&self.left, &self.right] {
+            if side.len() > PER_SIDE {
+                return Err(format!("С каждой стороны не больше {PER_SIDE} капсул"));
+            }
+            if let Some(w) = side.iter().find(|w| !WIDGETS.contains(&w.as_str())) {
+                return Err(format!("Неизвестный виджет: {w}"));
+            }
+        }
         Ok(())
     }
 }
@@ -103,6 +123,8 @@ mod tests {
         assert!(bad(|c| c.peek_seconds = 0));
         assert!(bad(|c| c.peek_seconds = 61));
         assert!(bad(|c| c.port = 80));
+        assert!(bad(|c| c.left = vec!["nope".into()]));
+        assert!(bad(|c| c.right = vec!["timer".into(); 4]));
     }
 
     fn tmp(name: &str) -> PathBuf {

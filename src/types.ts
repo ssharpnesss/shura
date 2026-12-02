@@ -64,9 +64,70 @@ export interface State {
   limits_error: string | null;
   sessions: Session[];
   threshold: number;
+  audio: Audio;
+  sys: Sys;
+  net: Net;
+  clips: string[];
+  shelf: ShelfItem[];
+  notes: Note[];
+  left: CardId[];
+  right: CardId[];
 }
 
-export type CardId = "sessions" | "limits" | "music" | "github" | "weather";
+export interface Audio {
+  volume: number;
+  muted: boolean;
+  output: string;
+  outputs: { id: string; name: string }[];
+  mic: boolean;
+  mic_muted: boolean;
+  mic_users: string[];
+}
+
+export interface Sys {
+  cpu: number;
+  ram_used: number;
+  ram_total: number;
+  gpu: { name: string; load: number; temp: number; vram_used: number; vram_total: number } | null;
+  battery: { percent: number; charging: boolean } | null;
+}
+
+export interface Net {
+  vpn: string | null;
+  proxy: string | null;
+  down: number;
+  up: number;
+  online: boolean;
+}
+
+export interface ShelfItem {
+  path: string;
+  name: string;
+  dir: boolean;
+}
+
+export interface Note {
+  id: number;
+  app: string;
+  title: string;
+  body: string;
+  time: number;
+}
+
+export type CardId =
+  | "sessions"
+  | "limits"
+  | "music"
+  | "github"
+  | "weather"
+  | "volume"
+  | "mic"
+  | "shelf"
+  | "clipboard"
+  | "timer"
+  | "system"
+  | "network"
+  | "notify";
 
 export interface Peek {
   card: CardId;

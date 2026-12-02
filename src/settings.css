@@ -64,7 +64,8 @@ label.check {
   width: 64px;
 }
 
-input:not([type="checkbox"]) {
+input:not([type="checkbox"]),
+select {
   padding: 7px 9px;
   border-radius: 8px;
   border: 1px solid var(--line);
@@ -74,6 +75,7 @@ input:not([type="checkbox"]) {
 }
 
 input:focus-visible,
+select:focus-visible,
 button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
@@ -125,4 +127,17 @@ footer {
 
 #status.error {
   color: var(--error);
+}
+
+.slots {
+  display: grid;
+  grid-template-columns: 56px repeat(3, 1fr);
+  align-items: center;
+  gap: 6px;
+  color: #c9c9ce;
+}
+
+.slots select {
+  min-width: 0;
+  padding: 6px;
 }

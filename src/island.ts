@@ -14,6 +14,7 @@ import { clock, progress } from "./cards/progress";
 import { left } from "./timer";
 import type { Size } from "./layout";
 import { enabled, stepCard } from "./cards/order";
+import { hideAll } from "./cards/reveal";
 
 export const CARDS: CardId[] = [
   "sessions",
@@ -172,6 +173,7 @@ export class Island {
   private expand(on: boolean) {
     if (this.expanded === on) return;
     this.expanded = on;
+    if (!on) hideAll();
     this.layout();
   }
 
@@ -315,6 +317,7 @@ export class Pod {
   private expand(on: boolean) {
     if (this.expanded === on) return;
     this.expanded = on;
+    if (!on) hideAll();
     this.el.classList.toggle("open", on);
     if (on && this.state) paintCard(this.body, this.card, this.state);
     this.onResize();

@@ -6,6 +6,7 @@ import { arrange } from "./layout";
 import { timerBox } from "./cards/widgets";
 import { pause, pomodoro, resume, start, tick, idle } from "./timer";
 import { hm } from "./cards/wx";
+import { clipClick } from "./cards/reveal";
 import type { CardId, Peek, State } from "./types";
 
 const FLASH = 2;
@@ -172,6 +173,10 @@ document.addEventListener("click", (e) => {
   if (!a) return;
   const name = a.dataset.act!;
   const arg = a.dataset.arg ?? "";
+  if (name === "clip" && clipClick(state?.clips[Number(arg)] ?? "") === "reveal") {
+    render();
+    return;
+  }
   if (TIMER[name]) {
     TIMER[name](arg);
     render();

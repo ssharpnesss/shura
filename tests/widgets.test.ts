@@ -83,3 +83,14 @@ test("hm_has_no_leading_zero_hour", () => {
   assert.equal(hm(new Date(2026, 11, 2, 7, 5)), "7:05");
   assert.equal(hm(new Date(2026, 11, 2, 23, 18)), "23:18");
 });
+
+import { clipClick, hideAll, shown } from "../src/cards/reveal.ts";
+
+test("clip_reveals_then_copies_and_hides_again", () => {
+  assert.equal(clipClick("pass"), "reveal");
+  assert.equal(clipClick("pass"), "copy");
+  assert.equal(clipClick("other"), "reveal");
+  hideAll();
+  assert.equal(shown.size, 0);
+  assert.equal(clipClick("pass"), "reveal");
+});

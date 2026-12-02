@@ -3,6 +3,7 @@ import { empty, esc } from "./util";
 import { ICON } from "./icons";
 import { clock } from "./progress";
 import { idle, left, type Timer } from "../timer";
+import { shown } from "./reveal";
 
 export const timerBox: { t: Timer; doneAt: number } = { t: idle(), doneAt: 0 };
 
@@ -61,10 +62,10 @@ export function shelf(s: State): string {
 }
 
 export function clipboard(s: State): string {
-  const head = `<div class="w-head"><span class="title">Буфер обмена</span><span class="muted">клик копирует снова</span></div>`;
+  const head = `<div class="w-head"><span class="title">Буфер обмена</span><span class="muted">клик показывает, второй копирует</span></div>`;
   if (!s.clips.length) return head + empty("Скопируй текст, и он появится здесь");
   const rows = s.clips
-    .map((c, i) => `<button class="clip ellipsis" data-act="clip" data-arg="${i}">${esc(c.replace(/\s+/g, " ").slice(0, 200))}</button>`)
+    .map((c, i) => `<button class="clip ellipsis${shown.has(c) ? "" : " hidden"}" data-act="clip" data-arg="${i}">${esc(c.replace(/\s+/g, " ").slice(0, 200))}</button>`)
     .join("");
   return `${head}<div class="clips scroll">${rows}</div>`;
 }

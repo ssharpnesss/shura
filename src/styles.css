@@ -961,6 +961,12 @@ button {
 
 .clip:hover { background: #222327; }
 
+.clip.hidden {
+  color: transparent;
+  text-shadow: 0 0 7px #c9c9ce;
+  user-select: none;
+}
+
 .clip.copied {
   background: color-mix(in srgb, var(--glow) 30%, #16171a);
 }

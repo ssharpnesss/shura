@@ -49,3 +49,66 @@ test("pods_sit_beside_main_and_grow_outward", () => {
   const wide = arrange(1000, { w: 200, h: 34 }, [{ w: 380, h: 188 }], []);
   assert.equal(wide.left[0].x + wide.left[0].w, 400 - GAP);
 });
+
+import { enabled, stepCard } from "../src/cards/order.ts";
+
+test("cards_follow_main_order_and_never_empty", () => {
+  const all = ["sessions", "limits", "music", "clock"];
+  assert.deepEqual(enabled(all, ["clock", "sessions"]), ["sessions", "clock"]);
+  assert.deepEqual(enabled(all, []), all);
+  assert.deepEqual(enabled(all, ["nope"]), all);
+});
+
+test("step_wraps_and_recovers", () => {
+  assert.equal(stepCard(["a", "b"], "b", 1), "a");
+  assert.equal(stepCard(["a", "b"], "a", -1), "b");
+  assert.equal(stepCard(["a"], "a", 1), "a");
+  assert.equal(stepCard(["a", "b"], "zzz", 1), "a");
+});
+
+import { sky, hm } from "../src/cards/wx.ts";
+
+test("sky_groups_wmo_codes", () => {
+  assert.equal(sky(0), "sun");
+  assert.equal(sky(3), "cloud");
+  assert.equal(sky(45), "fog");
+  assert.equal(sky(61), "rain");
+  assert.equal(sky(81), "rain");
+  assert.equal(sky(73), "snow");
+  assert.equal(sky(86), "snow");
+  assert.equal(sky(95), "storm");
+});
+
+test("hm_has_no_leading_zero_hour", () => {
+  assert.equal(hm(new Date(2026, 11, 2, 7, 5)), "7:05");
+  assert.equal(hm(new Date(2026, 11, 2, 23, 18)), "23:18");
+});
+
+import { clipClick, hideAll, shown } from "../src/cards/reveal.ts";
+
+test("clip_reveals_then_copies_and_hides_again", () => {
+  assert.equal(clipClick("pass"), "reveal");
+  assert.equal(clipClick("pass"), "copy");
+  assert.equal(clipClick("other"), "reveal");
+  hideAll();
+  assert.equal(shown.size, 0);
+  assert.equal(clipClick("pass"), "reveal");
+});
+
+import { collapse } from "../src/cards/reveal.ts";
+import { pickCard } from "../src/cards/order.ts";
+
+test("only_collapsing_clipboard_hides_reveals", () => {
+  hideAll();
+  clipClick("secret");
+  assert.equal(collapse("music"), false);
+  assert.equal(clipClick("secret"), "copy");
+  assert.equal(collapse("clipboard"), true);
+  assert.equal(clipClick("secret"), "reveal");
+});
+
+test("disabled_card_stays_while_peeking_or_hovered", () => {
+  assert.equal(pickCard(["a", "b"], "z", false), "a");
+  assert.equal(pickCard(["a", "b"], "z", true), "z");
+  assert.equal(pickCard(["a", "b"], "b", false), "b");
+});

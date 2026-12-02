@@ -31,19 +31,16 @@
       </section>
 
       <section>
+        <h2>Основная капсула</h2>
+        <div id="cards" class="cards"></div>
+        <p class="hint">Колесо листает только отмеченные карточки.</p>
+      </section>
+
+      <section>
         <h2>Боковые капсулы</h2>
         <div class="slots"><span>Слева</span><select data-side="left"></select><select data-side="left"></select><select data-side="left"></select></div>
         <div class="slots"><span>Справа</span><select data-side="right"></select><select data-side="right"></select><select data-side="right"></select></div>
         <p class="hint">Маленькие капсулы рядом с основной. Наведи мышь, и капсула раскроется в свою карточку. Слева первая капсула ближе к центру.</p>
-      </section>
-
-      <section>
-        <h2>Уведомления</h2>
-        <label>
-          Показывать из приложений
-          <input name="notify_apps" autocomplete="off" placeholder="пусто — из всех" />
-        </label>
-        <p class="hint">Части названий через запятую, например <code>telegram, discord</code>. Чтобы не было двойных всплывашек, отключи для этих приложений баннеры в «Параметры → Система → Уведомления». В Telegram Desktop включи «Использовать системные уведомления».</p>
       </section>
 
       <section>
@@ -55,6 +52,19 @@
           <input name="show_over" autocomplete="off" />
         </label>
         <p class="hint">Имена через запятую, например <code>Code.exe, WindowsTerminal.exe</code>. Поверх остальных полноэкранных окон (игры, видео) капсула прячется.</p>
+        <label>
+          Над развёрнутыми окнами
+          <select name="maximized_mode">
+            <option value="normal">как обычно</option>
+            <option value="thin">тонкая полоска</option>
+            <option value="hide">прятать</option>
+          </select>
+        </label>
+        <label>
+          Каких программ
+          <input name="maximized_apps" autocomplete="off" />
+        </label>
+        <p class="hint">Например, браузер на весь экран: капсула не закрывает вкладки. Полоска раскрывается, если задержать на ней мышь.</p>
         <label class="check"><input name="autostart" type="checkbox" /> Запускать вместе с Windows</label>
         <label>Порт <span class="unit"><input name="port" type="number" min="1024" max="65535" /></span></label>
         <p class="hint">Порт меняется после перезапуска shura и повторного подключения Claude Code.</p>

@@ -17,7 +17,7 @@ export function sessions(s: State): string {
       (x) => `
       <div class="session ${x.status}">
         <i class="dot"></i>
-        <span class="ellipsis">${esc(project(x.cwd))}</span>
+        <span class="ellipsis" title="${esc(x.cwd)}">${esc(x.title ?? project(x.cwd))}</span>
         <span class="status">${LABEL[x.status]}</span>
         <span class="muted">${duration(now() - x.started)}</span>
       </div>`,

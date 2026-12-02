@@ -54,6 +54,7 @@ export interface Session {
   kind: ActKind;
   action: string;
   last: { text: string; meta: string | null } | null;
+  title: string | null;
 }
 
 export interface State {
@@ -69,9 +70,9 @@ export interface State {
   net: Net;
   clips: string[];
   shelf: ShelfItem[];
-  notes: Note[];
   left: CardId[];
   right: CardId[];
+  cards: CardId[];
 }
 
 export interface Audio {
@@ -106,28 +107,20 @@ export interface ShelfItem {
   dir: boolean;
 }
 
-export interface Note {
-  id: number;
-  app: string;
-  title: string;
-  body: string;
-  time: number;
-}
-
 export type CardId =
   | "sessions"
   | "limits"
   | "music"
   | "github"
   | "weather"
+  | "clock"
   | "volume"
   | "mic"
   | "shelf"
   | "clipboard"
   | "timer"
   | "system"
-  | "network"
-  | "notify";
+  | "network";
 
 export interface Peek {
   card: CardId;

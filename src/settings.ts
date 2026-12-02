@@ -10,7 +10,9 @@ interface Config {
   hide_in_fullscreen: boolean;
   left: string[];
   right: string[];
-  notify_apps: string[];
+  cards: string[];
+  maximized_mode: string;
+  maximized_apps: string[];
 }
 
 const WIDGETS: [string, string][] = [
@@ -20,11 +22,11 @@ const WIDGETS: [string, string][] = [
   ["timer", "Таймер"],
   ["system", "Система"],
   ["network", "Сеть и VPN"],
-  ["notify", "Уведомления"],
   ["clipboard", "Буфер обмена"],
   ["shelf", "Полка для файлов"],
   ["music", "Музыка"],
   ["weather", "Погода"],
+  ["clock", "Время"],
   ["limits", "Лимиты Claude"],
   ["sessions", "Сессии Claude"],
   ["github", "GitHub"],
@@ -35,7 +37,13 @@ const status = document.getElementById("status")!;
 const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
 const slots = (side: string) => [...form.querySelectorAll<HTMLSelectElement>(`select[data-side="${side}"]`)];
 
-for (const sel of form.querySelectorAll("select")) {
+const cards = document.getElementById("cards")!;
+cards.innerHTML = WIDGETS.filter(([v]) => v)
+  .map(([v, n]) => `<label class="check"><input type="checkbox" data-card value="${v}" /> ${n}</label>`)
+  .join("");
+const cardBoxes = () => [...cards.querySelectorAll<HTMLInputElement>("input[data-card]")];
+
+for (const sel of form.querySelectorAll("select[data-side]")) {
   sel.innerHTML = WIDGETS.map(([v, n]) => `<option value="${v}">${n}</option>`).join("");
 }
 
@@ -52,9 +60,11 @@ async function load() {
   field("peek_seconds").value = String(c.peek_seconds);
   field("show_over").value = c.show_over.join(", ");
   field("hide_in_fullscreen").checked = c.hide_in_fullscreen;
+  field("maximized_mode").value = c.maximized_mode;
+  field("maximized_apps").value = c.maximized_apps.join(", ");
   field("port").value = String(c.port);
+  cardBoxes().forEach((b) => (b.checked = c.cards.includes(b.value)));
   for (const side of ["left", "right"] as const) slots(side).forEach((sel, i) => (sel.value = c[side][i] ?? ""));
-  field("notify_apps").value = c.notify_apps.join(", ");
   field("autostart").checked = await invoke<boolean>("get_autostart");
 }
 
@@ -68,9 +78,11 @@ form.addEventListener("submit", async (e) => {
     show_over: field("show_over").value.split(",").map((s) => s.trim()).filter(Boolean),
     port: Number(field("port").value),
     hide_in_fullscreen: field("hide_in_fullscreen").checked,
+    maximized_mode: field("maximized_mode").value,
+    maximized_apps: field("maximized_apps").value.split(",").map((s) => s.trim()).filter(Boolean),
     left: slots("left").map((s) => s.value).filter(Boolean),
     right: slots("right").map((s) => s.value).filter(Boolean),
-    notify_apps: field("notify_apps").value.split(",").map((s) => s.trim()).filter(Boolean),
+    cards: cardBoxes().filter((b) => b.checked).map((b) => b.value),
   };
   say("Сохраняю…");
   try {

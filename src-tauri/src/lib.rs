@@ -5,7 +5,6 @@ pub mod config;
 pub mod github;
 pub mod media;
 pub mod net;
-pub mod notify;
 pub mod peek;
 pub mod server;
 pub mod shelf;
@@ -15,7 +14,7 @@ pub mod weather;
 pub mod winapi;
 
 use claude::{LimitAlert, Limits, PeekReason, SessionStatus, Sessions};
-use config::Config;
+use config::{Config, MaxMode};
 use media::MediaState;
 use peek::PeekQueue;
 use serde::{Deserialize, Serialize};
@@ -42,9 +41,9 @@ struct UiState {
     net: net::NetState,
     clips: Vec<String>,
     shelf: Vec<shelf::Item>,
-    notes: Vec<notify::Note>,
     left: Vec<String>,
     right: Vec<String>,
+    cards: Vec<String>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -96,7 +95,6 @@ fn card_for(r: &PeekReason) -> &'static str {
         PeekReason::SessionDone(_) | PeekReason::SessionPermission(_) => "sessions",
         PeekReason::Limit => "limits",
         PeekReason::Track => "music",
-        PeekReason::Notify => "notify",
         PeekReason::Heat => "system",
     }
 }
@@ -177,11 +175,6 @@ fn shelf_drag(path: String, app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn notes_clear(app: AppHandle) {
-    emit_patch(&app, "notes", Vec::<notify::Note>::new(), |u, v| u.notes = v);
-}
-
-#[tauri::command]
 fn media_control(cmd: String) {
     std::thread::spawn(move || media::control(&cmd));
 }
@@ -206,6 +199,7 @@ async fn save_config(cfg: Config, app: AppHandle) -> Result<(), String> {
         ui.threshold = cfg.limit_threshold;
         ui.left = cfg.left.clone();
         ui.right = cfg.right.clone();
+        ui.cards = cfg.cards.clone();
     }
     *sh.cfg.lock().unwrap() = cfg;
     for w in sh.wake.lock().unwrap().iter() {
@@ -281,7 +275,13 @@ fn spawn_claude(app: AppHandle, port: u16) {
                     apply_limits(&app, l);
                 }
                 server::ClaudeMsg::Hook(body) => {
-                    if let Some(r) = sh.sessions.lock().unwrap().apply(&body, now()) {
+                    let peek = {
+                        let mut ss = sh.sessions.lock().unwrap();
+                        let r = ss.apply(&body, now());
+                        ss.refresh_due();
+                        r
+                    };
+                    if let Some(r) = peek {
                         if matches!(r, PeekReason::SessionDone(_)) {
                             if let Some(w) = sh.usage_wake.lock().unwrap().as_ref() {
                                 let _ = w.send(());
@@ -375,20 +375,6 @@ fn spawn_pollers(app: &AppHandle) {
         }
     });
     let a = app.clone();
-    let b = app.clone();
-    notify::spawn(
-        move || a.state::<Shared>().cfg.lock().unwrap().notify_apps.clone(),
-        move |new| {
-            let mut list = b.state::<Shared>().ui.lock().unwrap().notes.clone();
-            for n in new.into_iter().rev() {
-                list.insert(0, n);
-            }
-            list.truncate(notify::KEEP);
-            emit_patch(&b, "notes", list, |u, v| u.notes = v);
-            push_peek(&b, PeekReason::Notify);
-        },
-    );
-    let a = app.clone();
     media::spawn(move |m, changed| {
         if changed {
             push_peek(&a, PeekReason::Track);
@@ -428,16 +414,16 @@ fn spawn_window_loop(app: AppHandle, win: WebviewWindow) {
             }
 
             if tick % 20 == 0 {
-                let (hide_fs, show_over) = {
+                let (hide_fs, show_over, mode, apps) = {
                     let c = sh.cfg.lock().unwrap();
-                    (c.hide_in_fullscreen, c.show_over.clone())
+                    (c.hide_in_fullscreen, c.show_over.clone(), c.maximized_mode, c.maximized_apps.clone())
                 };
-                let fs = hide_fs
-                    && winapi::should_hide(
-                        winapi::is_fullscreen_foreground(),
-                        winapi::foreground_exe().as_deref(),
-                        &show_over,
-                    );
+                let exe = winapi::foreground_exe();
+                let fs_now = winapi::is_fullscreen_foreground();
+                let maxed = !fs_now && winapi::over_maximized(winapi::foreground_zoomed(), exe.as_deref(), &apps);
+                let fs = (hide_fs && winapi::should_hide(fs_now, exe.as_deref(), &show_over))
+                    || (maxed && mode == MaxMode::Hide);
+                let _ = app.emit("thin", maxed && mode == MaxMode::Thin);
                 if fs != fullscreen {
                     fullscreen = fs;
                     if let Ok(h) = win.hwnd() {
@@ -449,7 +435,7 @@ fn spawn_window_loop(app: AppHandle, win: WebviewWindow) {
                     let valid = |r: &PeekReason| match r {
                         PeekReason::SessionDone(id) => sessions.get(id).is_some_and(|s| s.status == SessionStatus::WaitingUser),
                         PeekReason::SessionPermission(id) => sessions.get(id).is_some_and(|s| s.status == SessionStatus::WaitingPermission),
-                        PeekReason::Limit | PeekReason::Track | PeekReason::Notify | PeekReason::Heat => true,
+                        PeekReason::Limit | PeekReason::Track | PeekReason::Heat => true,
                     };
                     let next = sh.peeks.lock().unwrap().pop_ready(fullscreen, valid);
                     drop(sessions);
@@ -485,13 +471,13 @@ pub fn run() {
     let cfg = config::load_or_create(&config::default_path());
     let threshold = cfg.limit_threshold;
     let port = cfg.port;
-    let (left, right) = (cfg.left.clone(), cfg.right.clone());
+    let (left, right, cards) = (cfg.left.clone(), cfg.right.clone(), cfg.cards.clone());
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|_, _, _| {}))
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .manage(Shared {
             alert: Mutex::new(LimitAlert::new(threshold)),
-            ui: Mutex::new(UiState { threshold, left, right, shelf: shelf::load(&shelf::path()), ..Default::default() }),
+            ui: Mutex::new(UiState { threshold, left, right, cards, shelf: shelf::load(&shelf::path()), ..Default::default() }),
             sessions: Mutex::new(Sessions::default()),
             peeks: Mutex::new(PeekQueue::default()),
             hit: Mutex::new(vec![]),
@@ -511,7 +497,6 @@ pub fn run() {
             shelf_add,
             shelf_remove,
             shelf_drag,
-            notes_clear,
             media_control,
             get_config,
             save_config,

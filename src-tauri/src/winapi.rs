@@ -22,6 +22,15 @@ pub fn should_hide(fullscreen: bool, exe: Option<&str>, show_over: &[String]) ->
     fullscreen && !exe.is_some_and(|e| show_over.iter().any(|a| a.eq_ignore_ascii_case(e)))
 }
 
+pub fn over_maximized(zoomed: bool, exe: Option<&str>, apps: &[String]) -> bool {
+    zoomed && exe.is_some_and(|e| apps.iter().any(|a| a.eq_ignore_ascii_case(e)))
+}
+
+pub fn foreground_zoomed() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, IsZoomed};
+    unsafe { IsZoomed(GetForegroundWindow()).as_bool() }
+}
+
 pub fn foreground_exe() -> Option<String> {
     use windows::Win32::System::Threading::{
         OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
@@ -95,6 +104,15 @@ mod tests {
         assert!(hit(R, 1.25, (0, 0), (240, 20)));
         assert!(!hit(R, 1.25, (0, 0), (235, 20)));
         assert!(!hit(R, 1.25, (0, 0), (240, 43)));
+    }
+
+    #[test]
+    fn maximized_browser_only() {
+        let apps = vec!["chrome.exe".to_string()];
+        assert!(over_maximized(true, Some("Chrome.EXE"), &apps));
+        assert!(!over_maximized(false, Some("chrome.exe"), &apps));
+        assert!(!over_maximized(true, Some("Code.exe"), &apps));
+        assert!(!over_maximized(true, None, &apps));
     }
 
     #[test]

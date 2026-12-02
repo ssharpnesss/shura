@@ -1,6 +1,14 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MaxMode {
+    Normal,
+    Thin,
+    Hide,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -13,12 +21,14 @@ pub struct Config {
     pub hide_in_fullscreen: bool,
     pub left: Vec<String>,
     pub right: Vec<String>,
-    pub notify_apps: Vec<String>,
+    pub cards: Vec<String>,
+    pub maximized_mode: MaxMode,
+    pub maximized_apps: Vec<String>,
 }
 
 pub const WIDGETS: [&str; 13] = [
-    "sessions", "limits", "music", "github", "weather", "volume", "mic", "shelf", "clipboard", "timer", "system",
-    "network", "notify",
+    "sessions", "limits", "music", "github", "weather", "clock", "volume", "mic", "shelf", "clipboard", "timer", "system",
+    "network",
 ];
 pub const PER_SIDE: usize = 3;
 
@@ -34,7 +44,9 @@ impl Default for Config {
             hide_in_fullscreen: true,
             left: vec!["volume".into()],
             right: vec!["system".into()],
-            notify_apps: vec!["telegram".into(), "discord".into()],
+            cards: WIDGETS.map(String::from).to_vec(),
+            maximized_mode: MaxMode::Thin,
+            maximized_apps: ["chrome.exe", "msedge.exe", "firefox.exe", "browser.exe", "opera.exe"].map(String::from).to_vec(),
         }
     }
 }
@@ -52,7 +64,11 @@ pub fn default_path() -> PathBuf {
 
 pub fn load_or_create(path: &Path) -> Config {
     match std::fs::read_to_string(path) {
-        Ok(text) => serde_json::from_str(&text).unwrap_or_default(),
+        Ok(text) => {
+            let mut c: Config = serde_json::from_str(&text).unwrap_or_default();
+            c.clean();
+            c
+        }
         Err(_) => {
             let c = Config::default();
             if let Some(parent) = path.parent() {
@@ -65,6 +81,15 @@ pub fn load_or_create(path: &Path) -> Config {
 }
 
 impl Config {
+    pub fn clean(&mut self) {
+        for side in [&mut self.left, &mut self.right, &mut self.cards] {
+            side.retain(|w| WIDGETS.contains(&w.as_str()));
+        }
+        if self.cards.is_empty() {
+            self.cards = WIDGETS.map(String::from).to_vec();
+        }
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         if self.city.trim().is_empty() {
             return Err("Укажи город".into());
@@ -82,7 +107,12 @@ impl Config {
             if side.len() > PER_SIDE {
                 return Err(format!("С каждой стороны не больше {PER_SIDE} капсул"));
             }
-            if let Some(w) = side.iter().find(|w| !WIDGETS.contains(&w.as_str())) {
+        }
+        if self.cards.is_empty() {
+            return Err("Оставь хотя бы одну карточку".into());
+        }
+        for list in [&self.left, &self.right, &self.cards] {
+            if let Some(w) = list.iter().find(|w| !WIDGETS.contains(&w.as_str())) {
                 return Err(format!("Неизвестный виджет: {w}"));
             }
         }
@@ -112,6 +142,7 @@ mod tests {
     #[test]
     fn validate_ranges() {
         assert!(Config::default().validate().is_ok());
+        assert!(Config { right: vec!["clock".into()], ..Config::default() }.validate().is_ok());
         let bad = |f: fn(&mut Config)| {
             let mut c = Config::default();
             f(&mut c);
@@ -125,6 +156,9 @@ mod tests {
         assert!(bad(|c| c.port = 80));
         assert!(bad(|c| c.left = vec!["nope".into()]));
         assert!(bad(|c| c.right = vec!["timer".into(); 4]));
+        assert!(bad(|c| c.cards = vec![]));
+        assert!(bad(|c| c.cards = vec!["nope".into()]));
+        assert_eq!(Config::default().cards.len(), WIDGETS.len());
     }
 
     fn tmp(name: &str) -> PathBuf {
@@ -152,6 +186,29 @@ mod tests {
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(&p, r#"{"city":"Kazan","show_over":[]}"#).unwrap();
         assert!(load_or_create(&p).hide_in_fullscreen);
+    }
+
+    #[test]
+    fn maximized_mode_defaults_to_thin() {
+        assert_eq!(Config::default().maximized_mode, MaxMode::Thin);
+        assert!(Config::default().maximized_apps.contains(&"chrome.exe".to_string()));
+        let p = tmp("maxmode");
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(&p, r#"{"city":"Kazan","maximized_mode":"hide"}"#).unwrap();
+        assert_eq!(load_or_create(&p).maximized_mode, MaxMode::Hide);
+    }
+
+    #[test]
+    fn old_config_drops_notify() {
+        let p = tmp("notify");
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(&p, r#"{"city":"Kazan","left":["notify","volume"],"cards":["notify","music"],"notify_apps":["telegram"]}"#).unwrap();
+        let c = load_or_create(&p);
+        assert_eq!(c.left, vec!["volume".to_string()]);
+        assert_eq!(c.cards, vec!["music".to_string()]);
+        std::fs::write(&p, r#"{"city":"Kazan","cards":["notify"]}"#).unwrap();
+        assert_eq!(load_or_create(&p).cards.len(), WIDGETS.len());
+        assert!(c.validate().is_ok());
     }
 
     #[test]

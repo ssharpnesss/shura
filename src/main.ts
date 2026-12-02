@@ -5,6 +5,8 @@ import { Island, Pod, hold } from "./island";
 import { arrange } from "./layout";
 import { timerBox } from "./cards/widgets";
 import { pause, pomodoro, resume, start, tick, idle } from "./timer";
+import { hm } from "./cards/wx";
+import { clipClick } from "./cards/reveal";
 import type { CardId, Peek, State } from "./types";
 
 const FLASH = 2;
@@ -88,6 +90,13 @@ listen<string | null>("hover", (e) => {
   pods.forEach((p) => p.setHover(e.payload === p.id));
 });
 
+listen<boolean>("thin", (e) => {
+  if (e.payload === document.body.classList.contains("thin")) return;
+  document.body.classList.toggle("thin", e.payload);
+  island.reflow();
+  relayout();
+});
+
 listen<Peek>("peek", (e) => {
   peekSeconds = e.payload.seconds;
   peek(e.payload.card, e.payload.seconds);
@@ -127,7 +136,14 @@ function beep() {
   setTimeout(() => ctx.close(), 1500);
 }
 
+let minute = "";
+
 setInterval(() => {
+  const m = hm(new Date());
+  if (m !== minute) {
+    minute = m;
+    render();
+  }
   if (!timerBox.t.running) return;
   const r = tick(timerBox.t, Date.now());
   timerBox.t = r.timer;
@@ -154,7 +170,6 @@ const ACT: Record<string, (arg: string) => Promise<unknown>> = {
   clip: (i) => invoke("clip_copy", { index: Number(i) }),
   "shelf-rm": (path) => invoke("shelf_remove", { path }),
   "shelf-clear": () => invoke("shelf_remove", { path: null }),
-  "notes-clear": () => invoke("notes_clear"),
 };
 
 document.addEventListener("click", (e) => {
@@ -165,6 +180,10 @@ document.addEventListener("click", (e) => {
   if (!a) return;
   const name = a.dataset.act!;
   const arg = a.dataset.arg ?? "";
+  if (name === "clip" && clipClick(state?.clips[Number(arg)] ?? "") === "reveal") {
+    render();
+    return;
+  }
   if (TIMER[name]) {
     TIMER[name](arg);
     render();
@@ -214,8 +233,8 @@ if (import.meta.env.DEV) {
       limits: { five_hour: { used_percentage: 62.4, resets_at: t + 6500 }, seven_day: { used_percentage: 83, resets_at: t + 300000 } },
       limits_error: null,
       sessions: [
-        { id: "a", cwd: "C:\\Users\\me\\Desktop\\shura", status: "WaitingUser", started: t - 1500, last_event: t, kind: "Thinking", action: "Думает", last: null },
-        { id: "b", cwd: "C:\\code\\bot", status: "Working", started: t - 300, last_event: t, kind: "Reading", action: "Читает app-sidebar.tsx", last: { text: "Прочитал dropdown-menu.tsx", meta: "257 строк" } },
+        { id: "a", cwd: "C:\\Users\\me\\Desktop\\shura", status: "WaitingUser", started: t - 1500, last_event: t, kind: "Thinking", action: "Думает", last: null, title: "Редактирование shura на рабочем столе" },
+        { id: "b", cwd: "C:\\code\\bot", status: "Working", started: t - 300, last_event: t, kind: "Reading", action: "Читает app-sidebar.tsx", last: { text: "Прочитал dropdown-menu.tsx", meta: "257 строк" }, title: null },
       ],
       threshold: 80,
       audio: { volume: 0.42, muted: false, output: "a", outputs: [{ id: "a", name: "Динамики" }, { id: "b", name: "Наушники" }], mic: true, mic_muted: false, mic_users: ["Discord"] },
@@ -223,9 +242,9 @@ if (import.meta.env.DEV) {
       net: { vpn: "need_vpn_tun", proxy: null, down: 1_250_000, up: 84_000, online: true },
       clips: ["git commit -m \"feat: pods\"", "https://github.com/ssharpnesss/shura", "Привет! Как дела?"],
       shelf: [{ path: "C:\\a\\report.pdf", name: "report.pdf", dir: false }, { path: "C:\\a\\shots", name: "shots", dir: true }],
-      notes: [{ id: 1, app: "Telegram", title: "Паша", body: "Скинь билд, гляну вечером", time: t - 120 }],
       left: ["volume", "mic"],
-      right: ["system", "timer"],
+      cards: ["sessions", "music", "weather", "clipboard"],
+      right: ["weather", "clock", "timer"],
     };
     render();
   };

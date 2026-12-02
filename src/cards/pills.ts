@@ -3,6 +3,7 @@ import { ICON } from "./icons";
 import { clock } from "./progress";
 import { speed, timerBox } from "./widgets";
 import { left } from "../timer";
+import { hm, sky } from "./wx";
 
 const txt = (t: string, cls = "") => `<span class="p-txt${cls ? ` ${cls}` : ""}">${t}</span>`;
 
@@ -17,7 +18,8 @@ export const PILLS: Record<CardId, (s: State) => string> = {
       ? `${s.media.art ? `<img class="p-art" src="${s.media.art}" alt="">` : `<span class="note">♪</span>`}<span class="eq${s.media.playing ? " on" : ""}">${"<i></i>".repeat(4)}</span>`
       : `<span class="note">♪</span>`,
   github: (s) => `<i class="p-sq"></i>${txt(s.github.value ? `${s.github.value.current_streak} дн` : "—")}`,
-  weather: (s) => txt(s.weather.value ? `${Math.round(s.weather.value.temp)}°` : "—"),
+  weather: (s) => (s.weather.value ? `${ICON[sky(s.weather.value.code)]}${txt(`${Math.round(s.weather.value.temp)}°`)}` : txt("—")),
+  clock: () => `${ICON.clock}${txt(hm(new Date()))}`,
   volume: (s) => `${s.audio.muted ? ICON.muted : ICON.speaker}${txt(s.audio.muted ? "0%" : `${Math.round(s.audio.volume * 100)}%`)}`,
   mic: (s) =>
     `<span class="${s.audio.mic_muted ? "p-off" : ""}">${s.audio.mic_muted ? ICON.micOff : ICON.mic}</span>${s.audio.mic_users.length ? `<i class="p-dot live"></i>` : ""}`,
@@ -33,5 +35,4 @@ export const PILLS: Record<CardId, (s: State) => string> = {
     return `${ICON.chip}${txt(`${Math.round(s.sys.cpu)}%`)}${g ? txt(`${g.temp}°`, hot ? "p-hot" : "p-dim") : ""}`;
   },
   network: (s) => `<span class="${s.net.vpn ? "p-on" : "p-off"}">${ICON.shield}</span>${txt(`↓ ${speed(s.net.down)}`, "p-dim")}`,
-  notify: (s) => `${ICON.bell}${s.notes.length ? txt(String(s.notes.length)) : ""}`,
 };

@@ -25,4 +25,3 @@ sysinfo = "0.40.5"
 nvml-wrapper = "0.13.0"
 clipboard-win = "5.4.3"
 winreg = "0.56.0"
-rusqlite = { version = "0.43.0", features = ["bundled"] }

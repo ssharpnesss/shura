@@ -273,7 +273,13 @@ fn spawn_claude(app: AppHandle, port: u16) {
                     apply_limits(&app, l);
                 }
                 server::ClaudeMsg::Hook(body) => {
-                    if let Some(r) = sh.sessions.lock().unwrap().apply(&body, now()) {
+                    let peek = {
+                        let mut ss = sh.sessions.lock().unwrap();
+                        let r = ss.apply(&body, now());
+                        ss.refresh_due();
+                        r
+                    };
+                    if let Some(r) = peek {
                         if matches!(r, PeekReason::SessionDone(_)) {
                             if let Some(w) = sh.usage_wake.lock().unwrap().as_ref() {
                                 let _ = w.send(());

@@ -94,6 +94,36 @@ pub struct Session {
     pub kind: ActKind,
     pub action: String,
     pub last: Option<Last>,
+    pub title: Option<String>,
+    #[serde(skip)]
+    transcript: Option<String>,
+    #[serde(skip)]
+    title_due: bool,
+}
+
+pub const TITLE_TAIL: u64 = 2 * 1024 * 1024;
+
+pub fn title_from(tail: &str) -> Option<String> {
+    let (mut custom, mut ai) = (None, None);
+    for line in tail.lines().filter(|l| l.contains("-title\"")) {
+        let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
+        match v["type"].as_str() {
+            Some("custom-title") => custom = v["customTitle"].as_str().map(String::from).or(custom),
+            Some("ai-title") => ai = v["aiTitle"].as_str().map(String::from).or(ai),
+            _ => {}
+        }
+    }
+    custom.or(ai).filter(|t| !t.trim().is_empty())
+}
+
+fn read_tail(path: &str) -> Option<String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = std::fs::File::open(path).ok()?;
+    let len = f.metadata().ok()?.len();
+    f.seek(SeekFrom::Start(len.saturating_sub(TITLE_TAIL))).ok()?;
+    let mut buf = vec![];
+    f.read_to_end(&mut buf).ok()?;
+    Some(String::from_utf8_lossy(&buf).into_owned())
 }
 
 pub fn lines_ru(n: u64) -> String {
@@ -196,11 +226,20 @@ impl Sessions {
             kind: ActKind::Thinking,
             action: THINKING.into(),
             last: None,
+            title: None,
+            transcript: None,
+            title_due: true,
         });
         s.status = status;
         s.last_event = now;
         if !cwd.is_empty() {
             s.cwd = cwd;
+        }
+        if let Some(t) = v["transcript_path"].as_str() {
+            s.transcript = Some(t.to_string());
+        }
+        if matches!(event, "UserPromptSubmit" | "Stop") {
+            s.title_due = true;
         }
         let tool = v["tool_name"].as_str().unwrap_or_default();
         match event {
@@ -215,6 +254,15 @@ impl Sessions {
             _ => {}
         }
         peek
+    }
+
+    pub fn refresh_due(&mut self) {
+        for s in self.map.values_mut().filter(|s| s.title_due) {
+            s.title_due = false;
+            if let Some(t) = s.transcript.as_deref().and_then(read_tail).as_deref().and_then(title_from) {
+                s.title = Some(t);
+            }
+        }
     }
 
     pub fn prune(&mut self, now: i64) {
@@ -242,6 +290,38 @@ mod tests {
 
     fn ev(name: &str, id: &str, extra: &str) -> String {
         format!(r#"{{"hook_event_name":"{name}","session_id":"{id}","cwd":"C:\\proj"{extra}}}"#)
+    }
+
+    #[test]
+    fn title_prefers_custom_then_last_ai() {
+        let t = "garbage\"}\n{\"type\":\"ai-title\",\"aiTitle\":\"Старое\"}\n{\"type\":\"ai-title\",\"aiTitle\":\"Новое\"}\n";
+        assert_eq!(title_from(t).as_deref(), Some("Новое"));
+        let t2 = format!("{t}{{\"type\":\"custom-title\",\"customTitle\":\"Моё\"}}\n{{\"type\":\"ai-title\",\"aiTitle\":\"Ещё\"}}\n");
+        assert_eq!(title_from(&t2).as_deref(), Some("Моё"));
+        assert_eq!(title_from("{\"type\":\"user\"}\n"), None);
+    }
+
+    #[test]
+    fn refresh_reads_tail_and_keeps_old() {
+        let dir = std::env::temp_dir().join(format!("shura-title-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("s.jsonl");
+        let pad = "x".repeat(3 * 1024 * 1024);
+        std::fs::write(&f, format!("{{\"type\":\"ai-title\",\"aiTitle\":\"Далеко\"}}\n{pad}\n{{\"type\":\"ai-title\",\"aiTitle\":\"Близко\"}}\n")).unwrap();
+        let mut s = Sessions::default();
+        let path = f.to_string_lossy().replace('\\', "\\\\");
+        s.apply(&ev("UserPromptSubmit", "a", &format!(r#","transcript_path":"{path}""#)), 0);
+        s.refresh_due();
+        assert_eq!(s.get("a").unwrap().title.as_deref(), Some("Близко"));
+        std::fs::write(&f, "{\"type\":\"user\"}\n").unwrap();
+        s.apply(&ev("Stop", "a", ""), 1);
+        s.refresh_due();
+        assert_eq!(s.get("a").unwrap().title.as_deref(), Some("Близко"));
+        s.apply(&ev("PreToolUse", "a", r#","tool_name":"Read""#), 2);
+        std::fs::write(&f, "{\"type\":\"ai-title\",\"aiTitle\":\"Не читалось\"}\n").unwrap();
+        s.refresh_due();
+        assert_eq!(s.get("a").unwrap().title.as_deref(), Some("Близко"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

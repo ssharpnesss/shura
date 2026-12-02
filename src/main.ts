@@ -213,8 +213,8 @@ if (import.meta.env.DEV) {
       limits: { five_hour: { used_percentage: 62.4, resets_at: t + 6500 }, seven_day: { used_percentage: 83, resets_at: t + 300000 } },
       limits_error: null,
       sessions: [
-        { id: "a", cwd: "C:\\Users\\me\\Desktop\\shura", status: "WaitingUser", started: t - 1500, last_event: t, kind: "Thinking", action: "Думает", last: null },
-        { id: "b", cwd: "C:\\code\\bot", status: "Working", started: t - 300, last_event: t, kind: "Reading", action: "Читает app-sidebar.tsx", last: { text: "Прочитал dropdown-menu.tsx", meta: "257 строк" } },
+        { id: "a", cwd: "C:\\Users\\me\\Desktop\\shura", status: "WaitingUser", started: t - 1500, last_event: t, kind: "Thinking", action: "Думает", last: null, title: "Редактирование shura на рабочем столе" },
+        { id: "b", cwd: "C:\\code\\bot", status: "Working", started: t - 300, last_event: t, kind: "Reading", action: "Читает app-sidebar.tsx", last: { text: "Прочитал dropdown-menu.tsx", meta: "257 строк" }, title: null },
       ],
       threshold: 80,
       audio: { volume: 0.42, muted: false, output: "a", outputs: [{ id: "a", name: "Динамики" }, { id: "b", name: "Наушники" }], mic: true, mic_muted: false, mic_users: ["Discord"] },

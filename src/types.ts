@@ -54,6 +54,7 @@ export interface Session {
   kind: ActKind;
   action: string;
   last: { text: string; meta: string | null } | null;
+  title: string | null;
 }
 
 export interface State {

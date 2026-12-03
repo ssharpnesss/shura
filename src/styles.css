@@ -823,6 +823,9 @@ button {
 
 .pomo { align-self: flex-start; }
 
+.upd { align-self: flex-start; margin: 10px 0 6px; }
+.upd:disabled { opacity: .6; cursor: default; }
+
 .round {
   display: grid;
   place-items: center;

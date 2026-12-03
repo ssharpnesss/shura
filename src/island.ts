@@ -16,6 +16,7 @@ import { left } from "./timer";
 import type { Size } from "./layout";
 import { enabled, pickCard, stepCard } from "./cards/order";
 import { collapse } from "./cards/reveal";
+import { update } from "./cards/update";
 
 export const CARDS: CardId[] = [
   "sessions",
@@ -46,6 +47,7 @@ export const RENDER: Record<CardId, (s: State) => string> = {
   timer,
   system,
   network,
+  update,
 };
 
 const COLLAPSED = { w: 200, h: 34 };

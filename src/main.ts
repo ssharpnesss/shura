@@ -195,6 +195,10 @@ document.addEventListener("click", (e) => {
     shelfDo(arg);
     return;
   }
+  if (name === "update") {
+    invoke("install_update").catch(() => {});
+    return;
+  }
   if (name === "tr") {
     translateClip(Number(arg));
     return;
@@ -304,6 +308,7 @@ if (import.meta.env.DEV) {
       translator: true,
       monitor_off: true,
       shelf_actions: true,
+      update: null,
       right: ["weather", "clock", "timer"],
     };
     render();

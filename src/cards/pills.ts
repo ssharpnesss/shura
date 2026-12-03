@@ -35,5 +35,6 @@ export const PILLS: Record<CardId, (s: State) => string> = {
     const hot = g && g.temp >= 85;
     return `${ICON.chip}${txt(`${Math.round(s.sys.cpu)}%`)}${g ? txt(`${g.temp}°`, hot ? "p-hot" : "p-dim") : ""}`;
   },
+  update: (s) => txt(s.update ? `↑ ${s.update.version}` : ""),
   network: (s) => `<span class="${s.net.vpn ? "p-on" : "p-off"}">${ICON.shield}</span>${txt(`↓ ${speed(s.net.down)}`, "p-dim")}`,
 };

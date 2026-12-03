@@ -206,6 +206,7 @@ pub enum PeekReason {
     Limit,
     Track,
     Heat,
+    Update,
 }
 
 pub const SESSION_TIMEOUT_SECS: i64 = 30 * 60;

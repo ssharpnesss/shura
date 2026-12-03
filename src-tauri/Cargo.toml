@@ -21,6 +21,7 @@ windows = { version = "0.62", features = ["Foundation", "Media_Control", "Storag
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
 tauri-plugin-autostart = "2"
 tauri-plugin-single-instance = "2"
+tauri-plugin-updater = "2"
 sysinfo = "0.40.5"
 nvml-wrapper = "0.13.0"
 clipboard-win = "5.4.3"

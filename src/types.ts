@@ -77,6 +77,7 @@ export interface State {
   translator: boolean;
   monitor_off: boolean;
   shelf_actions: boolean;
+  update: { version: string; busy: boolean; error: string | null } | null;
 }
 
 export interface Audio {
@@ -124,7 +125,8 @@ export type CardId =
   | "clipboard"
   | "timer"
   | "system"
-  | "network";
+  | "network"
+  | "update";
 
 export interface Peek {
   card: CardId;

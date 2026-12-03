@@ -297,15 +297,16 @@ fn spawn_updater(app: AppHandle) {
     }
     std::thread::spawn(move || loop {
         use tauri_plugin_updater::UpdaterExt;
-        let found = app
-            .updater()
-            .ok()
-            .and_then(|u| tauri::async_runtime::block_on(u.check()).ok())
-            .flatten();
-        if let Some(u) = found {
+        let checked = app
+            .updater_builder()
+            .timeout(update::CHECK_TIMEOUT)
+            .build()
+            .and_then(|u| tauri::async_runtime::block_on(u.check()));
+        let ok = checked.is_ok();
+        if let Ok(Some(u)) = checked {
             offer_update(&app, u.version);
         }
-        std::thread::sleep(update::CHECK_EVERY);
+        std::thread::sleep(update::next_check(ok));
     });
 }
 
@@ -354,8 +355,12 @@ async fn do_install(app: AppHandle) {
         }
         ui.update.clone()
     };
+    let show = update::needs_peek(&snapshot);
     emit_patch(&app, "update", snapshot, |s, v| s.update = v);
-    let result = match app.updater() {
+    if show {
+        push_peek(&app, PeekReason::Update);
+    }
+    let result = match app.updater_builder().timeout(update::DOWNLOAD_TIMEOUT).build() {
         Ok(u) => match u.check().await {
             Ok(Some(found)) => found.download_and_install(|_, _| {}, || {}).await.map(|_| true),
             Ok(None) => Ok(false),
@@ -376,7 +381,11 @@ async fn do_install(app: AppHandle) {
                 }
                 ui.update.clone()
             };
+            let show = update::needs_peek(&failed);
             emit_patch(&app, "update", failed, |s, v| s.update = v);
+            if show {
+                push_peek(&app, PeekReason::Update);
+            }
         }
     }
 }

@@ -5,6 +5,24 @@ use serde::Serialize;
 use crate::i18n::tr;
 
 pub const CHECK_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
+/// At Windows logon the network is often not up yet.
+pub const RETRY_AFTER_FAIL: Duration = Duration::from_secs(10 * 60);
+pub const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
+/// Covers the whole download: reqwest counts the body too.
+pub const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+
+pub fn next_check(ok: bool) -> Duration {
+    if ok {
+        CHECK_EVERY
+    } else {
+        RETRY_AFTER_FAIL
+    }
+}
+
+/// Installing or failed: the island must show the card, wherever the click came from.
+pub fn needs_peek(u: &Option<UpdateUi>) -> bool {
+    matches!(u, Some(x) if x.busy || x.error.is_some())
+}
 
 /// What the island shows about an available update.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -49,6 +67,21 @@ mod tests {
         assert!(first_sight(&mut seen, "0.2.0"));
         assert!(!first_sight(&mut seen, "0.2.0"));
         assert!(first_sight(&mut seen, "0.3.0"));
+    }
+
+    #[test]
+    fn failed_check_retries_soon() {
+        assert_eq!(next_check(true), CHECK_EVERY);
+        assert!(next_check(false) <= Duration::from_secs(15 * 60));
+    }
+
+    #[test]
+    fn peek_while_installing_or_failed() {
+        assert!(!needs_peek(&None));
+        let idle = UpdateUi { version: "0.2.0".into(), busy: false, error: None };
+        assert!(!needs_peek(&Some(idle.clone())));
+        assert!(needs_peek(&Some(UpdateUi { busy: true, ..idle.clone() })));
+        assert!(needs_peek(&Some(UpdateUi { error: Some("x".into()), ..idle })));
     }
 
     #[test]

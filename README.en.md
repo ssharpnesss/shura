@@ -112,13 +112,13 @@ Settings are stored in `%APPDATA%\shura\config.json`.
 - shura gets the limits with the same request the Claude Code extension uses for its usage panel. To do that it reads the login token from `~/.claude/.credentials.json`, keeps it only in memory and sends it only to `api.anthropic.com`. This request isn't in the official documentation and may stop working one day.
 - The GitHub token comes from `gh` at start and isn't written anywhere either.
 - The local server for the hooks listens only on `127.0.0.1`.
-- At start and every 6 hours shura downloads `latest.json` from the latest release on github.com to see whether a new version is out. It makes no other requests for updates.
+- At start and every 6 hours shura downloads `latest.json` from the latest release on github.com to see whether a new version is out. If the check fails, for example because the network isn't up yet, shura tries again in 10 minutes. It downloads the new installer from GitHub only after you click "Update".
 - The clipboard history lives only in memory and is never written to disk. The shelf saves file paths in `%APPDATA%\shura\shelf.json`.
 
 ## Releasing a new version
 
 1. Change the version in `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `crates/shura-hook/Cargo.toml`.
-2. Commit, tag and push the tag: `git tag v0.2.0`, then `git push origin v0.2.0`.
+2. Commit and push: `git push`. Then tag and push the tag: `git tag v0.2.0`, `git push origin v0.2.0`.
 3. GitHub Actions builds the installer and creates a draft release with the installer, its signature file and `latest.json`.
 4. Check the draft and click Publish. Installed copies see the update only after that.
 

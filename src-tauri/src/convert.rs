@@ -28,7 +28,9 @@ pub fn out_ext(action: &str) -> Option<&'static str> {
 pub fn ffmpeg_args(action: &str, input: &Path, output: &Path) -> Option<Vec<String>> {
     out_ext(action)?;
     let extra: &[&str] = match action {
-        "shrink" => &["-vf", "scale='min(1920,iw)':'min(1920,ih)':force_original_aspect_ratio=decrease", "-q:v", "3"],
+        "shrink" => &["-vf", "scale='min(1920,iw)':'min(1920,ih)':force_original_aspect_ratio=decrease", "-q:v", "3", "-frames:v", "1", "-update", "1"],
+        "png" | "jpg" => &["-frames:v", "1", "-update", "1"],
+        "mp4" => &["-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-pix_fmt", "yuv420p"],
         "gif" => &["-vf", "fps=12,scale=480:-1:flags=lanczos"],
         "mp3" => &["-vn", "-q:a", "2"],
         _ => &[],
@@ -139,6 +141,14 @@ mod tests {
             assert!(s.iter().any(|a| a == x), "{x}");
         }
         assert!(ffmpeg_args("gif", i, o).unwrap().iter().any(|a| a == "fps=12,scale=480:-1:flags=lanczos"));
+        for a in ["shrink", "png", "jpg"] {
+            let v = ffmpeg_args(a, i, o).unwrap();
+            assert!(v.windows(2).any(|w| w == ["-frames:v", "1"]), "{a}");
+            assert!(v.windows(2).any(|w| w == ["-update", "1"]), "{a}");
+        }
+        let v = ffmpeg_args("mp4", i, o).unwrap();
+        assert!(v.windows(2).any(|w| w == ["-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2"]));
+        assert!(v.windows(2).any(|w| w == ["-pix_fmt", "yuv420p"]));
         let m = ffmpeg_args("mp3", i, o).unwrap();
         for x in ["-vn", "-q:a", "2"] {
             assert!(m.iter().any(|a| a == x), "{x}");

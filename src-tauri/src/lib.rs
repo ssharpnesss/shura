@@ -10,6 +10,7 @@ pub mod peek;
 pub mod server;
 pub mod shelf;
 pub mod sys;
+pub mod translate;
 pub mod usage;
 pub mod weather;
 pub mod winapi;
@@ -141,6 +142,17 @@ fn set_output(id: String, sh: TState<Shared>) {
 #[tauri::command]
 fn clip_copy(index: usize, sh: TState<Shared>) -> Result<(), String> {
     let text = sh.ui.lock().unwrap().clips.get(index).cloned().ok_or("Нет такой записи")?;
+    clip::copy(&text)
+}
+
+#[tauri::command]
+async fn translate_clip(index: usize, app: AppHandle) -> Result<String, String> {
+    let text = app.state::<Shared>().ui.lock().unwrap().clips.get(index).cloned().ok_or("Нет такой записи")?;
+    tauri::async_runtime::spawn_blocking(move || translate::translate(&text)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn copy_text(text: String) -> Result<(), String> {
     clip::copy(&text)
 }
 
@@ -523,6 +535,8 @@ pub fn run() {
             shelf_remove,
             shelf_drag,
             shelf_action,
+            translate_clip,
+            copy_text,
             media_control,
             get_config,
             save_config,

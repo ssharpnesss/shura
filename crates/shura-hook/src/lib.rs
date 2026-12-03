@@ -31,13 +31,22 @@ pub fn forward(port: u16, path: &str, body: &str) {
     }
 }
 
-pub fn statusline_line(json: &str) -> String {
+pub fn read_lang() -> &'static str {
+    let file = std::env::var_os("APPDATA").and_then(|d| std::fs::read_to_string(Path::new(&d).join("shura").join("lang")).ok());
+    match file.as_deref().map(str::trim) {
+        Some("ru") => "ru",
+        _ => "en",
+    }
+}
+
+pub fn statusline_line(json: &str, lang: &str) -> String {
     let v: Value = serde_json::from_str(json).unwrap_or(Value::Null);
     let mut parts = vec![];
     if let Some(m) = v["model"]["display_name"].as_str() {
         parts.push(m.to_string());
     }
-    for (key, label) in [("five_hour", "5ч"), ("seven_day", "нед")] {
+    let labels = if lang == "ru" { ["5ч", "нед"] } else { ["5h", "wk"] };
+    for (key, label) in [("five_hour", labels[0]), ("seven_day", labels[1])] {
         if let Some(p) = v["rate_limits"][key]["used_percentage"].as_f64() {
             parts.push(format!("{label} {}%", p.round()));
         }
@@ -84,6 +93,43 @@ pub fn merge_settings(existing: Value, exe: &str) -> Value {
     v
 }
 
+pub fn remove_settings(existing: Value) -> (Value, bool) {
+    let mut v = existing;
+    let mut removed = false;
+    if v["statusLine"]["command"].as_str().is_some_and(is_ours) {
+        v.as_object_mut().unwrap().remove("statusLine");
+        removed = true;
+    }
+    if let Some(hooks) = v.get_mut("hooks").and_then(Value::as_object_mut) {
+        for groups in hooks.values_mut() {
+            let Some(list) = groups.as_array_mut() else { continue };
+            for g in list.iter_mut() {
+                if let Some(hs) = g["hooks"].as_array_mut() {
+                    let before = hs.len();
+                    hs.retain(|h| !h["command"].as_str().is_some_and(is_ours));
+                    removed |= hs.len() != before;
+                }
+            }
+            list.retain(|g| !g["hooks"].as_array().is_some_and(|hs| hs.is_empty()));
+        }
+        hooks.retain(|_, groups| !groups.as_array().is_some_and(|l| l.is_empty()));
+        if hooks.is_empty() {
+            v.as_object_mut().unwrap().remove("hooks");
+        }
+    }
+    (v, removed)
+}
+
+pub fn is_connected(v: &Value) -> bool {
+    remove_settings(v.clone()).1
+}
+
+pub const RESTORE_WINDOW: Duration = Duration::from_secs(10 * 60);
+
+pub fn restore_due(marker_age: Option<Duration>) -> bool {
+    marker_age.is_some_and(|a| a < RESTORE_WINDOW)
+}
+
 const HOOK_EVENTS: [(&str, Option<&str>); 6] = [
     ("UserPromptSubmit", None),
     ("Stop", None),
@@ -111,10 +157,16 @@ mod tests {
     #[test]
     fn statusline_line_formats() {
         let full = r#"{"model":{"display_name":"Opus"},"rate_limits":{"five_hour":{"used_percentage":62.4},"seven_day":{"used_percentage":31}}}"#;
-        assert_eq!(statusline_line(full), "Opus · 5ч 62% · нед 31%");
-        assert_eq!(statusline_line(r#"{"model":{"display_name":"Opus"}}"#), "Opus");
-        assert_eq!(statusline_line("{}"), "shura");
-        assert_eq!(statusline_line("garbage"), "shura");
+        assert_eq!(statusline_line(full, "ru"), "Opus · 5ч 62% · нед 31%");
+        assert_eq!(statusline_line(r#"{"model":{"display_name":"Opus"}}"#, "ru"), "Opus");
+        assert_eq!(statusline_line("{}", "ru"), "shura");
+        assert_eq!(statusline_line("garbage", "ru"), "shura");
+    }
+
+    #[test]
+    fn statusline_line_english() {
+        let full = r#"{"model":{"display_name":"Opus"},"rate_limits":{"five_hour":{"used_percentage":62.4},"seven_day":{"used_percentage":31}}}"#;
+        assert_eq!(statusline_line(full, "en"), "Opus · 5h 62% · wk 31%");
     }
 
     fn hook_cmds(v: &Value, event: &str) -> Vec<String> {
@@ -170,5 +222,57 @@ mod tests {
         let once = merge_settings(json!({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "x"}]}]}}), EXE);
         let twice = merge_settings(once.clone(), EXE);
         assert_eq!(once, twice);
+    }
+
+    #[test]
+    fn uninstall_removes_only_ours() {
+        let foreign = json!({"type": "command", "command": "other.exe"});
+        let start = json!({"hooks": {"Stop": [{"hooks": [foreign]}]}, "statusLine": {"type": "command", "command": "mine.exe"}});
+        let (v, removed) = remove_settings(merge_settings(start, EXE));
+        assert!(removed);
+        assert_eq!(hook_cmds(&v, "Stop"), vec!["other.exe"]);
+        assert_eq!(v["statusLine"]["command"], "mine.exe");
+        assert!(v["hooks"].get("PreToolUse").is_none());
+    }
+
+    #[test]
+    fn uninstall_keeps_foreign_in_mixed_group() {
+        let mixed = json!({"hooks": {"Stop": [{"hooks": [
+            {"type": "command", "command": format!("\"{EXE}\" hook")},
+            {"type": "command", "command": "other.exe"}]}]}});
+        let (v, removed) = remove_settings(mixed);
+        assert!(removed);
+        assert_eq!(hook_cmds(&v, "Stop"), vec!["other.exe"]);
+    }
+
+    #[test]
+    fn uninstall_drops_empty_hooks_and_our_statusline() {
+        let (v, removed) = remove_settings(merge_settings(json!({"model": "opus"}), EXE));
+        assert!(removed);
+        assert!(v.get("hooks").is_none());
+        assert!(v.get("statusLine").is_none());
+        assert_eq!(v["model"], "opus");
+    }
+
+    #[test]
+    fn uninstall_is_idempotent() {
+        let (once, _) = remove_settings(merge_settings(json!({}), EXE));
+        let (twice, removed) = remove_settings(once.clone());
+        assert!(!removed);
+        assert_eq!(once, twice);
+    }
+
+    #[test]
+    fn connected_detects_hooks_or_statusline() {
+        assert!(is_connected(&merge_settings(json!({}), EXE)));
+        assert!(!is_connected(&json!({})));
+        assert!(is_connected(&json!({"statusLine": {"command": format!("\"{EXE}\" statusline")}})));
+    }
+
+    #[test]
+    fn restore_only_for_fresh_marker() {
+        assert!(restore_due(Some(Duration::from_secs(30))));
+        assert!(!restore_due(Some(Duration::from_secs(601))));
+        assert!(!restore_due(None));
     }
 }

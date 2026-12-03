@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dict, plural, setLang, t } from "../src/i18n.ts";
+import { dayLine } from "../src/cards/wx.ts";
 
 test("plural_rules", () => {
   const f = { ru: ["строка", "строки", "строк"] as [string, string, string], en: ["line", "lines"] as [string, string] };
@@ -16,4 +17,17 @@ test("t_falls_back_to_key_and_fills_vars", () => {
   dict.en["test.vars"] = "{n} of {total}";
   assert.equal(t("test.vars", { n: 2, total: 5 }), "2 of 5");
   delete dict.en["test.vars"];
+});
+
+test("dictionaries_have_same_keys", () => {
+  assert.ok(Object.keys(dict.ru).length > 50);
+  assert.deepEqual(Object.keys(dict.ru).sort(), Object.keys(dict.en).sort());
+});
+
+test("day_line_follows_language", () => {
+  const d = new Date(2026, 11, 4);
+  setLang("en");
+  assert.match(dayLine(d), /Friday/);
+  setLang("ru");
+  assert.match(dayLine(d), /пятница/);
 });

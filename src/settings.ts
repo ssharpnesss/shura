@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { setLang, type Lang } from "./i18n";
+import { setLang, t, type Lang } from "./i18n";
 
 interface Config {
   city: string;
@@ -20,21 +20,22 @@ interface Config {
   shelf_actions: boolean;
 }
 
+/** [widget id, dictionary key for its name]; "" means an empty slot. */
 const WIDGETS: [string, string][] = [
-  ["", "—"],
-  ["volume", "Звук"],
-  ["mic", "Микрофон"],
-  ["timer", "Таймер"],
-  ["system", "Система"],
-  ["network", "Сеть и VPN"],
-  ["clipboard", "Буфер обмена"],
-  ["shelf", "Полка для файлов"],
-  ["music", "Музыка"],
-  ["weather", "Погода"],
-  ["clock", "Время"],
-  ["limits", "Лимиты Claude"],
-  ["sessions", "Сессии Claude"],
-  ["github", "GitHub"],
+  ["", ""],
+  ["volume", "card.volume"],
+  ["mic", "card.mic"],
+  ["timer", "card.timer"],
+  ["system", "card.system"],
+  ["network", "set.w.network"],
+  ["clipboard", "card.clipboard"],
+  ["shelf", "set.w.shelf"],
+  ["music", "card.music"],
+  ["weather", "card.weather"],
+  ["clock", "card.clock"],
+  ["limits", "set.w.limits"],
+  ["sessions", "set.w.sessions"],
+  ["github", "card.github"],
 ];
 
 const form = document.getElementById("form") as HTMLFormElement;
@@ -44,12 +45,12 @@ const slots = (side: string) => [...form.querySelectorAll<HTMLSelectElement>(`se
 
 const cards = document.getElementById("cards")!;
 cards.innerHTML = WIDGETS.filter(([v]) => v)
-  .map(([v, n]) => `<label class="check"><input type="checkbox" data-card value="${v}" /> ${n}</label>`)
+  .map(([v, k]) => `<label class="check"><input type="checkbox" data-card value="${v}" /> <span data-i18n="${k}"></span></label>`)
   .join("");
 const cardBoxes = () => [...cards.querySelectorAll<HTMLInputElement>("input[data-card]")];
 
 for (const sel of form.querySelectorAll("select[data-side]")) {
-  sel.innerHTML = WIDGETS.map(([v, n]) => `<option value="${v}">${n}</option>`).join("");
+  sel.innerHTML = WIDGETS.map(([v, k]) => (k ? `<option value="${v}" data-i18n="${k}"></option>` : `<option value="">—</option>`)).join("");
 }
 
 function say(text: string, error = false) {
@@ -83,6 +84,11 @@ async function applyLang(setting: string) {
   const l = await invoke<Lang>("resolve_lang", { setting });
   setLang(l);
   document.documentElement.lang = l;
+  document.title = t("set.title");
+  for (const el of document.querySelectorAll<HTMLElement>("[data-i18n]")) el.textContent = t(el.dataset.i18n!);
+  for (const el of document.querySelectorAll<HTMLElement>("[data-i18n-html]")) el.innerHTML = t(el.dataset.i18nHtml!);
+  for (const el of document.querySelectorAll<HTMLInputElement>("[data-i18n-ph]")) el.placeholder = t(el.dataset.i18nPh!);
+  install.textContent = connected ? t("set.disconnect") : t("set.connect");
 }
 
 field("lang").addEventListener("change", () => applyLang(field("lang").value).catch(() => {}));
@@ -92,7 +98,7 @@ let connected = false;
 
 async function showClaude() {
   connected = await invoke<boolean>("claude_status");
-  install.textContent = connected ? "Отключить Claude Code" : "Подключить Claude Code";
+  install.textContent = connected ? t("set.disconnect") : t("set.connect");
 }
 
 form.addEventListener("submit", async (e) => {
@@ -115,11 +121,11 @@ form.addEventListener("submit", async (e) => {
     monitor_off: field("monitor_off").checked,
     shelf_actions: field("shelf_actions").checked,
   };
-  say("Сохраняю…");
+  say(t("set.saving"));
   try {
     await invoke("save_config", { cfg });
     await invoke("set_autostart", { on: field("autostart").checked });
-    say("Сохранено");
+    say(t("set.saved"));
   } catch (err) {
     say(String(err), true);
   }
@@ -127,7 +133,7 @@ form.addEventListener("submit", async (e) => {
 
 install.addEventListener("click", async () => {
   const out = document.getElementById("install-out")!;
-  out.textContent = connected ? "Отключаю…" : "Подключаю…";
+  out.textContent = connected ? t("set.disconnecting") : t("set.connecting");
   try {
     out.textContent = await invoke<string>(connected ? "uninstall_claude" : "install_claude");
   } catch (err) {

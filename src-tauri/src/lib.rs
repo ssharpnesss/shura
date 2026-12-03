@@ -268,6 +268,9 @@ fn apply_lang(app: &AppHandle, cfg: &Config) {
     let sh = app.state::<Shared>();
     sh.ui.lock().unwrap().lang = l;
     sh.sessions.lock().unwrap().lang = l;
+    if let Some(w) = app.get_webview_window("settings") {
+        let _ = w.set_title(i18n::tr("shura — настройки", "shura — settings"));
+    }
     let tray = sh.tray.lock().unwrap();
     if let Some([settings, quit]) = tray.as_ref() {
         let _ = settings.set_text(i18n::tr("Настройки", "Settings"));

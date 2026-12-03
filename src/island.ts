@@ -1,4 +1,5 @@
 import type { CardId, State } from "./types";
+import { t } from "./i18n";
 import { sessions } from "./cards/sessions";
 import { limits } from "./cards/limits";
 import { music } from "./cards/music";
@@ -45,21 +46,6 @@ export const RENDER: Record<CardId, (s: State) => string> = {
   timer,
   system,
   network,
-};
-export const NAMES: Record<CardId, string> = {
-  sessions: "Сессии",
-  limits: "Лимиты",
-  music: "Музыка",
-  github: "GitHub",
-  weather: "Погода",
-  clock: "Время",
-  volume: "Звук",
-  mic: "Микрофон",
-  shelf: "Полка",
-  clipboard: "Буфер обмена",
-  timer: "Таймер",
-  system: "Система",
-  network: "Сеть",
 };
 
 const COLLAPSED = { w: 200, h: 34 };
@@ -110,7 +96,7 @@ export class Island {
     private onResize: () => void,
     private onSettings: () => void,
   ) {
-    root.innerHTML = `<div class="compact"></div><div class="full"><div class="card"></div><div class="dots"></div><button class="gear" aria-label="Настройки">⚙</button></div>`;
+    root.innerHTML = `<div class="compact"></div><div class="full"><div class="card"></div><div class="dots"></div><button class="gear" aria-label="${t("island.settings")}">⚙</button></div>`;
     this.live = new Live(() => this.layout());
     root.prepend(this.live.el);
     root.addEventListener(
@@ -140,6 +126,7 @@ export class Island {
 
   setState(s: State) {
     this.state = s;
+    this.root.querySelector(".gear")?.setAttribute("aria-label", t("island.settings"));
     this.render();
   }
 
@@ -221,7 +208,7 @@ export class Island {
     paintCard(this.root.querySelector(".card")!, this.card, s);
     put(
       this.root.querySelector(".dots")!,
-      list.map((c) => `<button data-card="${c}" class="${c === this.card ? "on" : ""}" aria-label="${NAMES[c]}"></button>`).join(""),
+      list.map((c) => `<button data-card="${c}" class="${c === this.card ? "on" : ""}" aria-label="${t(`card.${c}`)}"></button>`).join(""),
     );
     this.root.dataset.tone = tone(s);
     this.root.dataset.card = this.card;

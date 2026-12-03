@@ -1,3 +1,5 @@
+import { locale } from "../i18n.ts";
+
 export type Sky = "sun" | "cloud" | "fog" | "rain" | "snow" | "storm";
 
 export function sky(code: number): Sky {
@@ -14,5 +16,5 @@ export function hm(d: Date): string {
 }
 
 export function dayLine(d: Date): string {
-  return d.toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" });
+  return d.toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long" });
 }

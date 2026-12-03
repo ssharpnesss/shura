@@ -8,11 +8,11 @@
   <body>
     <form id="form" novalidate>
       <section>
-        <h2>Язык</h2>
+        <h2 data-i18n="set.lang">Язык</h2>
         <label>
-          Язык интерфейса
+          <span data-i18n="set.langLabel">Язык интерфейса</span>
           <select name="lang">
-            <option value="auto">Как в системе</option>
+            <option value="auto" data-i18n="set.langAuto">Как в системе</option>
             <option value="ru">Русский</option>
             <option value="en">English</option>
           </select>
@@ -20,22 +20,22 @@
       </section>
 
       <section>
-        <h2>Погода</h2>
-        <label>Город <input name="city" required autocomplete="off" /></label>
+        <h2 data-i18n="card.weather">Погода</h2>
+        <label><span data-i18n="set.city">Город</span> <input name="city" required autocomplete="off" /></label>
       </section>
 
       <section>
         <h2>GitHub</h2>
         <label>
-          Логин
-          <input name="github_login" autocomplete="off" placeholder="тот, под которым вошёл gh" />
+          <span data-i18n="set.ghLogin">Логин</span>
+          <input name="github_login" autocomplete="off" data-i18n-ph="set.ghPh" placeholder="тот, под которым вошёл gh" />
         </label>
-        <p class="hint">Данные берутся через <code>gh</code>. Если он не установлен, выполни <code>gh auth login</code>.</p>
+        <p class="hint" data-i18n-html="set.ghHint">Данные берутся через <code>gh</code>. Если он не установлен, выполни <code>gh auth login</code>.</p>
       </section>
 
       <section>
         <h2>Claude Code</h2>
-        <label>Предупреждать о лимите с <span class="unit"><input name="limit_threshold" type="number" min="1" max="100" /> %</span></label>
+        <label><span data-i18n="set.limitWarn">Предупреждать о лимите с</span> <span class="unit"><input name="limit_threshold" type="number" min="1" max="100" /> %</span></label>
         <div class="row">
           <button type="button" id="install">Подключить Claude Code</button>
           <span id="install-out" class="hint"></span>
@@ -43,56 +43,56 @@
       </section>
 
       <section>
-        <h2>Основная капсула</h2>
+        <h2 data-i18n="set.main">Основная капсула</h2>
         <div id="cards" class="cards"></div>
-        <p class="hint">Колесо листает только отмеченные карточки.</p>
+        <p class="hint" data-i18n="set.mainHint">Колесо листает только отмеченные карточки.</p>
       </section>
 
       <section>
-        <h2>Боковые капсулы</h2>
-        <div class="slots"><span>Слева</span><select data-side="left"></select><select data-side="left"></select><select data-side="left"></select></div>
-        <div class="slots"><span>Справа</span><select data-side="right"></select><select data-side="right"></select><select data-side="right"></select></div>
-        <p class="hint">Маленькие капсулы рядом с основной. Наведи мышь, и капсула раскроется в свою карточку. Слева первая капсула ближе к центру.</p>
+        <h2 data-i18n="set.side">Боковые капсулы</h2>
+        <div class="slots"><span data-i18n="set.left">Слева</span><select data-side="left"></select><select data-side="left"></select><select data-side="left"></select></div>
+        <div class="slots"><span data-i18n="set.right">Справа</span><select data-side="right"></select><select data-side="right"></select><select data-side="right"></select></div>
+        <p class="hint" data-i18n="set.sideHint">Маленькие капсулы рядом с основной. Наведи мышь, и капсула раскроется в свою карточку. Слева первая капсула ближе к центру.</p>
       </section>
 
       <section>
-        <h2>Капсула</h2>
-        <label>Показывать уведомление <span class="unit"><input name="peek_seconds" type="number" min="1" max="60" /> сек</span></label>
-        <label class="check"><input name="hide_in_fullscreen" type="checkbox" /> Прятать над полноэкранными играми и видео</label>
+        <h2 data-i18n="set.capsule">Капсула</h2>
+        <label><span data-i18n="set.peek">Показывать уведомление</span> <span class="unit"><input name="peek_seconds" type="number" min="1" max="60" /> <span data-i18n="set.sec">сек</span></span></label>
+        <label class="check"><input name="hide_in_fullscreen" type="checkbox" /> <span data-i18n="set.hideFs">Прятать над полноэкранными играми и видео</span></label>
         <label>
-          Не прятать поверх полноэкранных программ
+          <span data-i18n="set.showOver">Не прятать поверх полноэкранных программ</span>
           <input name="show_over" autocomplete="off" />
         </label>
-        <p class="hint">Имена через запятую, например <code>Code.exe, WindowsTerminal.exe</code>. Поверх остальных полноэкранных окон (игры, видео) капсула прячется.</p>
+        <p class="hint" data-i18n-html="set.showOverHint">Имена через запятую, например <code>Code.exe, WindowsTerminal.exe</code>. Поверх остальных полноэкранных окон (игры, видео) капсула прячется.</p>
         <label>
-          Над развёрнутыми окнами
+          <span data-i18n="set.maxMode">Над развёрнутыми окнами</span>
           <select name="maximized_mode">
-            <option value="normal">как обычно</option>
-            <option value="thin">тонкая полоска</option>
-            <option value="hide">прятать</option>
+            <option value="normal" data-i18n="set.maxNormal">как обычно</option>
+            <option value="thin" data-i18n="set.maxThin">тонкая полоска</option>
+            <option value="hide" data-i18n="set.maxHide">прятать</option>
           </select>
         </label>
         <label>
-          Каких программ
+          <span data-i18n="set.maxApps">Каких программ</span>
           <input name="maximized_apps" autocomplete="off" />
         </label>
-        <p class="hint">Например, браузер на весь экран: капсула не закрывает вкладки. Полоска раскрывается, если задержать на ней мышь.</p>
-        <label class="check"><input name="autostart" type="checkbox" /> Запускать вместе с Windows</label>
-        <label>Порт <span class="unit"><input name="port" type="number" min="1024" max="65535" /></span></label>
-        <p class="hint">Порт меняется после перезапуска shura и повторного подключения Claude Code.</p>
+        <p class="hint" data-i18n="set.maxHint">Например, браузер на весь экран: капсула не закрывает вкладки. Полоска раскрывается, если задержать на ней мышь.</p>
+        <label class="check"><input name="autostart" type="checkbox" /> <span data-i18n="set.autostart">Запускать вместе с Windows</span></label>
+        <label><span data-i18n="set.port">Порт</span> <span class="unit"><input name="port" type="number" min="1024" max="65535" /></span></label>
+        <p class="hint" data-i18n="set.portHint">Порт меняется после перезапуска shura и повторного подключения Claude Code.</p>
       </section>
 
       <section>
-        <h2>Дополнительно</h2>
-        <label class="check"><input name="translator" type="checkbox" /> Переводчик в буфере обмена</label>
-        <label class="check"><input name="monitor_off" type="checkbox" /> Кнопка «Погасить монитор»</label>
-        <label class="check"><input name="shelf_actions" type="checkbox" /> Действия с файлами на полке</label>
-        <p class="hint">Для действий с файлами нужен ffmpeg: <code>winget install Gyan.FFmpeg</code>.</p>
+        <h2 data-i18n="set.extra">Дополнительно</h2>
+        <label class="check"><input name="translator" type="checkbox" /> <span data-i18n="set.translator">Переводчик в буфере обмена</span></label>
+        <label class="check"><input name="monitor_off" type="checkbox" /> <span data-i18n="set.monitorOff">Кнопка «Погасить монитор»</span></label>
+        <label class="check"><input name="shelf_actions" type="checkbox" /> <span data-i18n="set.shelfActions">Действия с файлами на полке</span></label>
+        <p class="hint" data-i18n-html="set.ffmpegHint">Для действий с файлами нужен ffmpeg: <code>winget install Gyan.FFmpeg</code>.</p>
       </section>
 
       <footer>
         <span id="status" role="status"></span>
-        <button type="submit" class="primary">Сохранить</button>
+        <button type="submit" class="primary" data-i18n="set.save">Сохранить</button>
       </footer>
     </form>
     <script type="module" src="/src/settings.ts"></script>

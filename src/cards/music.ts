@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import type { State } from "../types";
 import { empty, esc } from "./util";
 import { clock, progress } from "./progress";
@@ -10,7 +11,7 @@ const PAUSE = icon("M7 5h4v14H7zM13 5h4v14h-4z");
 
 export function music(s: State): string {
   const m = s.media;
-  if (!m.title) return empty("Сейчас ничего не играет");
+  if (!m.title) return empty(t("music.none"));
   const art = m.art ? `<img class="art" src="${m.art}" alt="">` : `<div class="art art-none">♪</div>`;
   const bg = m.art ? `<div class="music-bg" style="background-image: url('${m.art}')"></div>` : "";
   const p = progress(m, Date.now());
@@ -31,9 +32,9 @@ export function music(s: State): string {
         <div class="muted ellipsis">${esc(m.artist)}</div>
         ${prog}
         <div class="controls">
-          <button data-media="prev" aria-label="Предыдущий трек">${PREV}</button>
-          <button class="play" data-media="toggle" aria-label="${m.playing ? "Пауза" : "Играть"}">${m.playing ? PAUSE : PLAY}</button>
-          <button data-media="next" aria-label="Следующий трек">${NEXT}</button>
+          <button data-media="prev" aria-label="${t("music.prev")}">${PREV}</button>
+          <button class="play" data-media="toggle" aria-label="${m.playing ? t("music.pause") : t("music.play")}">${m.playing ? PAUSE : PLAY}</button>
+          <button data-media="next" aria-label="${t("music.next")}">${NEXT}</button>
         </div>
       </div>
     </div>`;

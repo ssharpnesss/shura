@@ -6,7 +6,7 @@ import { arrange } from "./layout";
 import { timerBox } from "./cards/widgets";
 import { pause, pomodoro, resume, start, tick, idle } from "./timer";
 import { hm } from "./cards/wx";
-import { clipClick } from "./cards/reveal";
+import { clipClick, translated } from "./cards/reveal";
 import { act } from "./cards/actions";
 import type { CardId, Peek, State } from "./types";
 
@@ -192,6 +192,17 @@ document.addEventListener("click", (e) => {
     shelfDo(arg);
     return;
   }
+  if (name === "tr") {
+    translateClip(Number(arg));
+    return;
+  }
+  if (name === "tr-copy") {
+    const tr = translated.get(state?.clips[Number(arg)] ?? "");
+    if (!tr || tr === "…" || tr.startsWith("⚠ ")) return;
+    invoke("copy_text", { text: tr }).catch(() => {});
+    a.classList.add("copied");
+    return;
+  }
   if (name === "clip" && clipClick(state?.clips[Number(arg)] ?? "") === "reveal") {
     render();
     return;
@@ -202,6 +213,21 @@ document.addEventListener("click", (e) => {
   } else ACT[name]?.(arg).catch(() => {});
   if (name === "clip") a.classList.add("copied");
 });
+
+async function translateClip(index: number) {
+  const text = state?.clips[index];
+  if (!text || translated.get(text) === "…") return;
+  translated.set(text, "…");
+  render();
+  let out: string;
+  try {
+    out = await invoke<string>("translate_clip", { index });
+  } catch (e) {
+    out = `⚠ ${e}`;
+  }
+  if (translated.has(text)) translated.set(text, out);
+  render();
+}
 
 async function shelfDo(action: string) {
   if (!act.path || act.busy) return;

@@ -124,3 +124,11 @@ test("actions_by_extension", () => {
   assert.deepEqual(ids("shots", true), ["move"]);
   assert.deepEqual(ids("noext"), ["move"]);
 });
+
+import { translated } from "../src/cards/reveal.ts";
+
+test("collapse_clears_translations", () => {
+  translated.set("a", "b");
+  collapse("clipboard");
+  assert.equal(translated.size, 0);
+});

@@ -3,7 +3,7 @@ import { empty, esc } from "./util";
 import { ICON } from "./icons";
 import { clock } from "./progress";
 import { idle, left, type Timer } from "../timer";
-import { shown } from "./reveal";
+import { shown, translated } from "./reveal";
 import { act, actionsFor } from "./actions";
 
 export const timerBox: { t: Timer; doneAt: number } = { t: idle(), doneAt: 0 };
@@ -77,7 +77,13 @@ export function clipboard(s: State): string {
   const head = `<div class="w-head"><span class="title">Буфер обмена</span><span class="muted">клик показывает, второй копирует</span></div>`;
   if (!s.clips.length) return head + empty("Скопируй текст, и он появится здесь");
   const rows = s.clips
-    .map((c, i) => `<button class="clip ellipsis${shown.has(c) ? "" : " hidden"}" data-act="clip" data-arg="${i}">${esc(c.replace(/\s+/g, " ").slice(0, 200))}</button>`)
+    .map((c, i) => {
+      const open = shown.has(c);
+      const tr = translated.get(c);
+      const btn = open ? `<button class="link" data-act="tr" data-arg="${i}">Перевести</button>` : "";
+      const out = tr === undefined ? "" : `<button class="clip tr" data-act="tr-copy" data-arg="${i}">${esc(tr)}</button>`;
+      return `<div class="clip-row"><button class="clip ellipsis${open ? "" : " hidden"}" data-act="clip" data-arg="${i}">${esc(c.replace(/\s+/g, " ").slice(0, 200))}</button>${btn}</div>${out}`;
+    })
     .join("");
   return `${head}<div class="clips scroll">${rows}</div>`;
 }

@@ -998,6 +998,28 @@ button {
 
 .clip:hover { background: #222327; }
 
+.clip-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.clip-row .clip {
+  flex: 1;
+  min-width: 0;
+}
+
+.clip-row .link { flex: none; }
+
+.clip.tr {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 120px;
+  overflow-y: auto;
+  border-left: 2px solid var(--glow);
+}
+
 .clip.hidden {
   color: transparent;
   text-shadow: 0 0 7px #c9c9ce;

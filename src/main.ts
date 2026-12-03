@@ -8,6 +8,7 @@ import { pause, pomodoro, resume, start, tick, idle } from "./timer";
 import { hm } from "./cards/wx";
 import { clipClick, translated } from "./cards/reveal";
 import { act } from "./cards/actions";
+import { setLang } from "./i18n";
 import type { CardId, Peek, State } from "./types";
 
 const FLASH = 2;
@@ -55,6 +56,7 @@ function syncPods(s: State) {
 
 function render() {
   if (!state) return;
+  setLang(state.lang);
   syncPods(state);
   island.setState(state);
   pods.forEach((p) => p.setState(state!));
@@ -298,6 +300,10 @@ if (import.meta.env.DEV) {
       shelf: [{ path: "C:\\a\\report.pdf", name: "report.pdf", dir: false }, { path: "C:\\a\\shots", name: "shots", dir: true }],
       left: ["volume", "mic"],
       cards: ["sessions", "music", "weather", "clipboard"],
+      lang: "ru",
+      translator: true,
+      monitor_off: true,
+      shelf_actions: true,
       right: ["weather", "clock", "timer"],
     };
     render();

@@ -1,10 +1,10 @@
-import type { State } from "../types";
-import { empty, esc } from "./util";
-import { ICON } from "./icons";
-import { clock } from "./progress";
-import { idle, left, type Timer } from "../timer";
-import { shown, translated } from "./reveal";
-import { act, actionsFor } from "./actions";
+import type { State } from "../types.ts";
+import { empty, esc } from "./util.ts";
+import { ICON } from "./icons.ts";
+import { clock } from "./progress.ts";
+import { idle, left, type Timer } from "../timer.ts";
+import { shown, translated } from "./reveal.ts";
+import { act, actionsFor } from "./actions.ts";
 
 export const timerBox: { t: Timer; doneAt: number } = { t: idle(), doneAt: 0 };
 
@@ -55,7 +55,7 @@ export function shelf(s: State): string {
       const ext = f.dir ? "папка" : (f.name.includes(".") ? f.name.split(".").pop()! : "файл").slice(0, 5);
       return `<div class="tile" data-path="${esc(f.path)}" title="${esc(f.path)}">
         <span class="ext">${esc(ext)}</span><span class="ellipsis">${esc(f.name)}</span>
-        <button class="more${act.path === f.path ? " on" : ""}" data-act="shelf-more" data-arg="${esc(f.path)}" aria-label="Действия">${ICON.more}</button>
+        ${s.shelf_actions ? `<button class="more${act.path === f.path ? " on" : ""}" data-act="shelf-more" data-arg="${esc(f.path)}" aria-label="Действия">${ICON.more}</button>` : ""}
         <button class="x" data-act="shelf-rm" data-arg="${esc(f.path)}" aria-label="Убрать">${ICON.close}</button>
       </div>`;
     })
@@ -80,7 +80,7 @@ export function clipboard(s: State): string {
     .map((c, i) => {
       const open = shown.has(c);
       const tr = translated.get(c);
-      const btn = open ? `<button class="link" data-act="tr" data-arg="${i}">Перевести</button>` : "";
+      const btn = open && s.translator ? `<button class="link" data-act="tr" data-arg="${i}">Перевести</button>` : "";
       const out = tr === undefined ? "" : `<button class="clip tr" data-act="tr-copy" data-arg="${i}">${esc(tr)}</button>`;
       return `<div class="clip-row"><button class="clip ellipsis${open ? "" : " hidden"}" data-act="clip" data-arg="${i}">${esc(c.replace(/\s+/g, " ").slice(0, 200))}</button>${btn}</div>${out}`;
     })
@@ -135,7 +135,7 @@ export function system(s: State): string {
     if (g.vram_total) parts.push(meter("Видеопамять", `${gb(g.vram_used)} / ${gb(g.vram_total)} ГБ`, g.vram_used / g.vram_total));
   }
   if (y.battery) parts.push(meter(y.battery.charging ? "Батарея · заряжается" : "Батарея", `${y.battery.percent}%`, y.battery.percent / 100, !y.battery.charging && y.battery.percent <= 15));
-  return `<div class="w-head"><span class="title">Система</span>${g && g.temp >= 85 ? `<span class="stale">GPU перегрелась</span>` : ""}<button class="link" data-act="monitor-off">Погасить монитор</button></div><div class="meters">${parts.join("")}</div>`;
+  return `<div class="w-head"><span class="title">Система</span>${g && g.temp >= 85 ? `<span class="stale">GPU перегрелась</span>` : ""}${s.monitor_off ? `<button class="link" data-act="monitor-off">Погасить монитор</button>` : ""}</div><div class="meters">${parts.join("")}</div>`;
 }
 
 export function network(s: State): string {

@@ -8,6 +8,18 @@
   <body>
     <form id="form" novalidate>
       <section>
+        <h2>Язык</h2>
+        <label>
+          Язык интерфейса
+          <select name="lang">
+            <option value="auto">Как в системе</option>
+            <option value="ru">Русский</option>
+            <option value="en">English</option>
+          </select>
+        </label>
+      </section>
+
+      <section>
         <h2>Погода</h2>
         <label>Город <input name="city" required autocomplete="off" /></label>
       </section>
@@ -68,6 +80,14 @@
         <label class="check"><input name="autostart" type="checkbox" /> Запускать вместе с Windows</label>
         <label>Порт <span class="unit"><input name="port" type="number" min="1024" max="65535" /></span></label>
         <p class="hint">Порт меняется после перезапуска shura и повторного подключения Claude Code.</p>
+      </section>
+
+      <section>
+        <h2>Дополнительно</h2>
+        <label class="check"><input name="translator" type="checkbox" /> Переводчик в буфере обмена</label>
+        <label class="check"><input name="monitor_off" type="checkbox" /> Кнопка «Погасить монитор»</label>
+        <label class="check"><input name="shelf_actions" type="checkbox" /> Действия с файлами на полке</label>
+        <p class="hint">Для действий с файлами нужен ffmpeg: <code>winget install Gyan.FFmpeg</code>.</p>
       </section>
 
       <footer>

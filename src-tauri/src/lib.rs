@@ -176,6 +176,30 @@ fn shelf_drag(path: String, app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn shelf_action(path: String, action: String, app: AppHandle) -> Result<(), String> {
+    let owner = app.get_webview_window("island").ok_or("нет окна")?.hwnd().map_err(|e| e.to_string())?.0 as isize;
+    let res = tauri::async_runtime::spawn_blocking(move || -> Result<Option<(String, String)>, String> {
+        if action == "move" {
+            let Some(dir) = convert::pick_folder(owner) else { return Ok(None) };
+            Ok(Some((path.clone(), convert::move_to(&path, &dir)?)))
+        } else {
+            Ok(Some((String::new(), convert::run(&path, &action)?)))
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    let Some((old, new)) = res else { return Ok(()) };
+    let mut items = app.state::<Shared>().ui.lock().unwrap().shelf.clone();
+    if old.is_empty() {
+        shelf::add(&mut items, &[new]);
+    } else {
+        shelf::replace(&mut items, &old, &new);
+    }
+    set_shelf(&app, items);
+    Ok(())
+}
+
+#[tauri::command]
 fn media_control(cmd: String) {
     std::thread::spawn(move || media::control(&cmd));
 }
@@ -498,6 +522,7 @@ pub fn run() {
             shelf_add,
             shelf_remove,
             shelf_drag,
+            shelf_action,
             media_control,
             get_config,
             save_config,

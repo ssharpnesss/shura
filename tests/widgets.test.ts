@@ -112,3 +112,15 @@ test("disabled_card_stays_while_peeking_or_hovered", () => {
   assert.equal(pickCard(["a", "b"], "z", true), "z");
   assert.equal(pickCard(["a", "b"], "b", false), "b");
 });
+
+import { actionsFor } from "../src/cards/actions.ts";
+
+test("actions_by_extension", () => {
+  const ids = (name: string, dir = false) => actionsFor(name, dir).map((a) => a.id);
+  assert.deepEqual(ids("ФОТО.JPG"), ["shrink", "png", "webp", "move"]);
+  assert.deepEqual(ids("clip.mp4"), ["gif", "mp3", "move"]);
+  assert.deepEqual(ids("song.flac"), ["mp3", "move"]);
+  assert.deepEqual(ids("song.mp3"), ["move"]);
+  assert.deepEqual(ids("shots", true), ["move"]);
+  assert.deepEqual(ids("noext"), ["move"]);
+});

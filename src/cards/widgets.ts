@@ -4,6 +4,7 @@ import { ICON } from "./icons";
 import { clock } from "./progress";
 import { idle, left, type Timer } from "../timer";
 import { shown } from "./reveal";
+import { act, actionsFor } from "./actions";
 
 export const timerBox: { t: Timer; doneAt: number } = { t: idle(), doneAt: 0 };
 
@@ -54,11 +55,22 @@ export function shelf(s: State): string {
       const ext = f.dir ? "папка" : (f.name.includes(".") ? f.name.split(".").pop()! : "файл").slice(0, 5);
       return `<div class="tile" data-path="${esc(f.path)}" title="${esc(f.path)}">
         <span class="ext">${esc(ext)}</span><span class="ellipsis">${esc(f.name)}</span>
+        <button class="more${act.path === f.path ? " on" : ""}" data-act="shelf-more" data-arg="${esc(f.path)}" aria-label="Действия">${ICON.more}</button>
         <button class="x" data-act="shelf-rm" data-arg="${esc(f.path)}" aria-label="Убрать">${ICON.close}</button>
       </div>`;
     })
     .join("");
-  return `${head}<div class="tiles scroll">${items}</div>`;
+  return `${head}<div class="tiles scroll">${items}</div>${shelfActs(s)}`;
+}
+
+function shelfActs(s: State): string {
+  const f = s.shelf.find((i) => i.path === act.path);
+  if (!f) return "";
+  const btns = act.busy
+    ? `<span class="muted">Делаю…</span>`
+    : actionsFor(f.name, f.dir).map((a) => `<button class="chip" data-act="shelf-do" data-arg="${a.id}">${a.label}</button>`).join("");
+  const err = act.error ? `<div class="stale ellipsis" title="${esc(act.error)}">${esc(act.error)}</div>` : "";
+  return `<div class="acts"><span class="muted ellipsis">${esc(f.name)}</span><div class="chips">${btns}</div>${err}</div>`;
 }
 
 export function clipboard(s: State): string {

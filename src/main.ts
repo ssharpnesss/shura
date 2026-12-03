@@ -7,6 +7,7 @@ import { timerBox } from "./cards/widgets";
 import { pause, pomodoro, resume, start, tick, idle } from "./timer";
 import { hm } from "./cards/wx";
 import { clipClick } from "./cards/reveal";
+import { act } from "./cards/actions";
 import type { CardId, Peek, State } from "./types";
 
 const FLASH = 2;
@@ -180,6 +181,17 @@ document.addEventListener("click", (e) => {
   if (!a) return;
   const name = a.dataset.act!;
   const arg = a.dataset.arg ?? "";
+  if (name === "shelf-more") {
+    if (act.busy) return;
+    act.path = act.path === arg ? null : arg;
+    act.error = null;
+    render();
+    return;
+  }
+  if (name === "shelf-do") {
+    shelfDo(arg);
+    return;
+  }
   if (name === "clip" && clipClick(state?.clips[Number(arg)] ?? "") === "reveal") {
     render();
     return;
@@ -190,6 +202,21 @@ document.addEventListener("click", (e) => {
   } else ACT[name]?.(arg).catch(() => {});
   if (name === "clip") a.classList.add("copied");
 });
+
+async function shelfDo(action: string) {
+  if (!act.path || act.busy) return;
+  act.busy = true;
+  act.error = null;
+  render();
+  try {
+    await invoke("shelf_action", { path: act.path, action });
+    act.path = null;
+  } catch (e) {
+    act.error = String(e);
+  }
+  act.busy = false;
+  render();
+}
 
 document.addEventListener("input", (e) => {
   const t = e.target as HTMLInputElement;
@@ -202,7 +229,7 @@ document.addEventListener("pointerdown", (e) => {
   const t = e.target as HTMLElement;
   if (t.matches("[data-vol]")) hold(t);
   const tile = t.closest<HTMLElement>(".tile[data-path]");
-  if (tile && !t.closest(".x") && e.button === 0) {
+  if (tile && !t.closest(".x, .more") && e.button === 0) {
     e.preventDefault();
     invoke("shelf_drag", { path: tile.dataset.path }).catch(() => {});
   }

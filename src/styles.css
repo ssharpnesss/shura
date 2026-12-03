@@ -947,6 +947,32 @@ button {
 .tile .x .ico { width: 10px; height: 10px; }
 .tile:hover .x { display: grid; }
 
+.tile .more {
+  position: absolute;
+  top: -3px;
+  right: 15px;
+  display: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #3a3a3c;
+  place-items: center;
+}
+
+.tile .more .ico { width: 12px; height: 12px; }
+.tile:hover .more, .tile .more.on { display: grid; }
+.tile .more.on { background: var(--glow); color: #000; }
+
+.acts {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+
 .clk {
   display: grid;
   place-content: center;

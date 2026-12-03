@@ -1,3 +1,4 @@
+use crate::i18n::{lang, tr, Lang};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -41,7 +42,9 @@ impl<T> Polled<T> {
     }
 }
 
-pub const NO_NETWORK: &str = "нет сети";
+pub fn no_network() -> String {
+    tr("нет сети", "no network").into()
+}
 
 pub fn parse_geocode(json: &str) -> Option<(f64, f64)> {
     let v: Value = serde_json::from_str(json).ok()?;
@@ -86,9 +89,9 @@ fn get(url: &str) -> Result<String, String> {
     ureq::get(url)
         .timeout(std::time::Duration::from_secs(10))
         .call()
-        .map_err(|_| NO_NETWORK.to_string())?
+        .map_err(|_| no_network())?
         .into_string()
-        .map_err(|_| NO_NETWORK.to_string())
+        .map_err(|_| no_network())
 }
 
 pub fn find_city(city: &str) -> Result<(f64, f64), String> {
@@ -96,7 +99,10 @@ pub fn find_city(city: &str) -> Result<(f64, f64), String> {
         "https://geocoding-api.open-meteo.com/v1/search?name={}&count=1",
         urlencode(city.trim())
     ))?;
-    parse_geocode(&geo).ok_or_else(|| format!("Город «{}» не найден", city.trim()))
+    parse_geocode(&geo).ok_or_else(|| match lang() {
+        Lang::Ru => format!("Город «{}» не найден", city.trim()),
+        Lang::En => format!("City “{}” not found", city.trim()),
+    })
 }
 
 pub fn fetch(city: &str) -> Result<Weather, String> {
@@ -104,7 +110,7 @@ pub fn fetch(city: &str) -> Result<Weather, String> {
     let f = get(&format!(
         "https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,weather_code&daily=temperature_2m_min,temperature_2m_max&hourly=temperature_2m,weather_code&timezone=auto&forecast_days=2"
     ))?;
-    parse_forecast(&f).ok_or_else(|| "погода: неожиданный ответ".to_string())
+    parse_forecast(&f).ok_or_else(|| tr("погода: неожиданный ответ", "weather: unexpected reply").to_string())
 }
 
 fn urlencode(s: &str) -> String {

@@ -1,3 +1,4 @@
+use crate::i18n::Lang;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -126,31 +127,46 @@ fn read_tail(path: &str) -> Option<String> {
     Some(String::from_utf8_lossy(&buf).into_owned())
 }
 
-pub fn lines_ru(n: u64) -> String {
-    let word = match (n % 10, n % 100) {
-        (_, 11..=14) => "строк",
-        (1, _) => "строка",
-        (2..=4, _) => "строки",
-        _ => "строк",
+pub fn lines(n: u64, lang: Lang) -> String {
+    let word = match lang {
+        Lang::En if n == 1 => "line",
+        Lang::En => "lines",
+        Lang::Ru => match (n % 10, n % 100) {
+            (_, 11..=14) => "строк",
+            (1, _) => "строка",
+            (2..=4, _) => "строки",
+            _ => "строк",
+        },
     };
     format!("{n} {word}")
 }
 
-const THINKING: &str = "Думает";
+fn pick(lang: Lang, ru: &'static str, en: &'static str) -> &'static str {
+    match lang {
+        Lang::Ru => ru,
+        Lang::En => en,
+    }
+}
 
-fn file_name(input: &Value) -> String {
-    let p = input["file_path"].as_str().or(input["notebook_path"].as_str()).unwrap_or("файл");
+fn thinking(lang: Lang) -> String {
+    pick(lang, "Думает", "Thinking").into()
+}
+
+fn file_name(input: &Value, lang: Lang) -> String {
+    let p = input["file_path"].as_str().or(input["notebook_path"].as_str()).unwrap_or(pick(lang, "файл", "file"));
     p.rsplit(['\\', '/']).next().unwrap_or(p).to_string()
 }
 
-fn doing(tool: &str, input: &Value) -> (ActKind, String) {
+fn doing(tool: &str, input: &Value, lang: Lang) -> (ActKind, String) {
+    let f = |ru, en| format!("{} {}", pick(lang, ru, en), file_name(input, lang));
+    let l = |ru, en| pick(lang, ru, en).to_string();
     match tool {
-        "Read" => (ActKind::Reading, format!("Читает {}", file_name(input))),
-        "Grep" | "Glob" => (ActKind::Reading, "Ищет в коде".into()),
-        "Edit" | "MultiEdit" | "Write" | "NotebookEdit" => (ActKind::Editing, format!("Правит {}", file_name(input))),
-        "Bash" | "PowerShell" => (ActKind::Running, "Выполняет команду".into()),
-        "WebFetch" | "WebSearch" => (ActKind::Reading, "Ищет в сети".into()),
-        "Task" | "Agent" => (ActKind::Running, "Работает с агентом".into()),
+        "Read" => (ActKind::Reading, f("Читает", "Reading")),
+        "Grep" | "Glob" => (ActKind::Reading, l("Ищет в коде", "Searching code")),
+        "Edit" | "MultiEdit" | "Write" | "NotebookEdit" => (ActKind::Editing, f("Правит", "Editing")),
+        "Bash" | "PowerShell" => (ActKind::Running, l("Выполняет команду", "Running a command")),
+        "WebFetch" | "WebSearch" => (ActKind::Reading, l("Ищет в сети", "Searching the web")),
+        "Task" | "Agent" => (ActKind::Running, l("Работает с агентом", "Working with an agent")),
         _ => (ActKind::Other, tool.to_string()),
     }
 }
@@ -164,19 +180,20 @@ fn short(s: &str, max: usize) -> String {
     }
 }
 
-fn done(tool: &str, input: &Value, response: &Value) -> Last {
+fn done(tool: &str, input: &Value, response: &Value, lang: Lang) -> Last {
+    let f = |ru, en| format!("{} {}", pick(lang, ru, en), file_name(input, lang));
     let (text, meta) = match tool {
         "Read" => {
             let n = response["file"]["numLines"].as_u64().or_else(|| {
                 response["file"]["content"].as_str().map(|c| c.lines().count() as u64)
             });
-            (format!("Прочитал {}", file_name(input)), n.map(lines_ru))
+            (f("Прочитал", "Read"), n.map(|n| lines(n, lang)))
         }
-        "Edit" | "MultiEdit" | "NotebookEdit" => (format!("Изменил {}", file_name(input)), None),
-        "Write" => (format!("Записал {}", file_name(input)), None),
-        "Bash" | "PowerShell" => ("Выполнил команду".into(), input["command"].as_str().map(|c| short(c, 40))),
-        "Grep" | "Glob" => ("Поиск".into(), input["pattern"].as_str().map(|p| short(p, 40))),
-        "WebFetch" | "WebSearch" => ("Посмотрел в сети".into(), None),
+        "Edit" | "MultiEdit" | "NotebookEdit" => (f("Изменил", "Edited"), None),
+        "Write" => (f("Записал", "Wrote"), None),
+        "Bash" | "PowerShell" => (pick(lang, "Выполнил команду", "Ran a command").into(), input["command"].as_str().map(|c| short(c, 40))),
+        "Grep" | "Glob" => (pick(lang, "Поиск", "Search").into(), input["pattern"].as_str().map(|p| short(p, 40))),
+        "WebFetch" | "WebSearch" => (pick(lang, "Посмотрел в сети", "Looked it up online").into(), None),
         _ => (tool.to_string(), None),
     };
     Last { text, meta }
@@ -196,6 +213,7 @@ pub const SESSION_TIMEOUT_SECS: i64 = 30 * 60;
 #[derive(Default)]
 pub struct Sessions {
     map: HashMap<String, Session>,
+    pub lang: Lang,
 }
 
 impl Sessions {
@@ -217,6 +235,7 @@ impl Sessions {
             _ => return None,
         };
         let cwd = v["cwd"].as_str().unwrap_or_default().to_string();
+        let lang = self.lang;
         let s = self.map.entry(id.clone()).or_insert_with(|| Session {
             id,
             cwd: cwd.clone(),
@@ -224,7 +243,7 @@ impl Sessions {
             started: now,
             last_event: now,
             kind: ActKind::Thinking,
-            action: THINKING.into(),
+            action: thinking(lang),
             last: None,
             title: None,
             transcript: None,
@@ -244,12 +263,12 @@ impl Sessions {
         let tool = v["tool_name"].as_str().unwrap_or_default();
         match event {
             "UserPromptSubmit" => {
-                (s.kind, s.action, s.last) = (ActKind::Thinking, THINKING.into(), None);
+                (s.kind, s.action, s.last) = (ActKind::Thinking, thinking(lang), None);
             }
-            "PreToolUse" => (s.kind, s.action) = doing(tool, &v["tool_input"]),
+            "PreToolUse" => (s.kind, s.action) = doing(tool, &v["tool_input"], lang),
             "PostToolUse" => {
-                (s.kind, s.action) = (ActKind::Thinking, THINKING.into());
-                s.last = Some(done(tool, &v["tool_input"], &v["tool_response"]));
+                (s.kind, s.action) = (ActKind::Thinking, thinking(lang));
+                s.last = Some(done(tool, &v["tool_input"], &v["tool_response"], lang));
             }
             _ => {}
         }
@@ -283,6 +302,7 @@ impl Sessions {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::i18n::Lang;
 
     fn win(p: f64) -> Limits {
         Limits { five_hour: Some(Window { used_percentage: p, resets_at: 0 }), seven_day: None }
@@ -445,12 +465,34 @@ mod tests {
 
     #[test]
     fn lines_plural() {
-        assert_eq!(lines_ru(1), "1 строка");
-        assert_eq!(lines_ru(3), "3 строки");
-        assert_eq!(lines_ru(5), "5 строк");
-        assert_eq!(lines_ru(11), "11 строк");
-        assert_eq!(lines_ru(21), "21 строка");
-        assert_eq!(lines_ru(219), "219 строк");
+        assert_eq!(lines(1, Lang::Ru), "1 строка");
+        assert_eq!(lines(3, Lang::Ru), "3 строки");
+        assert_eq!(lines(5, Lang::Ru), "5 строк");
+        assert_eq!(lines(11, Lang::Ru), "11 строк");
+        assert_eq!(lines(21, Lang::Ru), "21 строка");
+        assert_eq!(lines(219, Lang::Ru), "219 строк");
+    }
+
+    #[test]
+    fn lines_english() {
+        assert_eq!(lines(1, Lang::En), "1 line");
+        assert_eq!(lines(219, Lang::En), "219 lines");
+    }
+
+    #[test]
+    fn pretool_read_shows_file_en() {
+        let mut s = Sessions { lang: Lang::En, ..Sessions::default() };
+        s.apply(&ev("PreToolUse", "a", r#","tool_name":"Read","tool_input":{"file_path":"C:\\proj\\app-sidebar.tsx"}"#), 1);
+        assert_eq!(s.get("a").unwrap().action, "Reading app-sidebar.tsx");
+    }
+
+    #[test]
+    fn posttool_read_records_lines_en() {
+        let mut s = Sessions { lang: Lang::En, ..Sessions::default() };
+        s.apply(&ev("PostToolUse", "a", r#","tool_name":"Read","tool_input":{"file_path":"/p/app-sidebar.tsx"},"tool_response":{"type":"text","file":{"numLines":219}}"#), 1);
+        let a = s.get("a").unwrap();
+        assert_eq!(a.action, "Thinking");
+        assert_eq!(a.last, Some(Last { text: "Read app-sidebar.tsx".into(), meta: Some("219 lines".into()) }));
     }
 
     #[test]

@@ -1,3 +1,4 @@
+use crate::i18n::tr;
 use serde::Serialize;
 use serde_json::{json, Value};
 
@@ -11,7 +12,9 @@ pub struct Calendar {
     pub avatar_url: String,
 }
 
-pub const GH_MISSING: &str = "gh не найден или не залогинен";
+pub fn gh_missing() -> String {
+    tr("gh не найден или не залогинен", "gh is missing or not logged in").into()
+}
 
 pub fn streaks(days: &[(String, u32)], today: &str) -> (u32, u32) {
     let (mut longest, mut run) = (0, 0);
@@ -73,7 +76,7 @@ pub fn fetch_with(
     login: Option<&str>,
     today: &str,
 ) -> Result<Calendar, String> {
-    let token = token().ok_or_else(|| GH_MISSING.to_string())?;
+    let token = token().ok_or_else(|| gh_missing())?;
     let query = match login {
         Some(l) => json!({"query": format!("query($l:String!){{user(login:$l){{{CAL}}}}}"), "variables": {"l": l}}),
         None => json!({"query": format!("query{{viewer{{{CAL}}}}}")}),
@@ -83,10 +86,10 @@ pub fn fetch_with(
         .set("Authorization", &format!("bearer {token}"))
         .set("User-Agent", "shura")
         .send_json(query)
-        .map_err(|_| crate::weather::NO_NETWORK.to_string())?
+        .map_err(|_| crate::weather::no_network())?
         .into_string()
-        .map_err(|_| crate::weather::NO_NETWORK.to_string())?;
-    parse(&body, today).ok_or_else(|| "GitHub: неожиданный ответ".to_string())
+        .map_err(|_| crate::weather::no_network())?;
+    parse(&body, today).ok_or_else(|| tr("GitHub: неожиданный ответ", "GitHub: unexpected reply").to_string())
 }
 
 pub fn gh_token() -> Option<String> {
@@ -168,7 +171,7 @@ mod tests {
 
     #[test]
     fn gh_missing_gives_error_text() {
-        assert_eq!(fetch_with(|| None, None, "2026-11-30"), Err(GH_MISSING.to_string()));
+        assert_eq!(fetch_with(|| None, None, "2026-11-30"), Err(gh_missing()));
     }
 
     #[test]
@@ -176,7 +179,7 @@ mod tests {
         let c = Calendar { total: 1, weeks: vec![], current_streak: 0, longest_streak: 0, login: "x".into(), avatar_url: String::new() };
         let mut p = Polled::default();
         p.update(Ok(c.clone()));
-        p.update(Err(GH_MISSING.to_string()));
+        p.update(Err(gh_missing()));
         assert_eq!(p.value, Some(c));
         assert!(p.error.is_some());
     }

@@ -1,3 +1,4 @@
+use crate::i18n::{lang, tr, Lang};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -103,28 +104,31 @@ impl Config {
 
     pub fn validate(&self) -> Result<(), String> {
         if self.city.trim().is_empty() {
-            return Err("Укажи город".into());
+            return Err(tr("Укажи город", "Enter a city").into());
         }
         if !(1.0..=100.0).contains(&self.limit_threshold) {
-            return Err("Порог лимита: от 1 до 100 %".into());
+            return Err(tr("Порог лимита: от 1 до 100 %", "Limit warning: 1 to 100 %").into());
         }
         if !(1..=60).contains(&self.peek_seconds) {
-            return Err("Показ уведомления: от 1 до 60 секунд".into());
+            return Err(tr("Показ уведомления: от 1 до 60 секунд", "Notification time: 1 to 60 seconds").into());
         }
         if self.port < 1024 {
-            return Err("Порт: от 1024 до 65535".into());
+            return Err(tr("Порт: от 1024 до 65535", "Port: 1024 to 65535").into());
         }
         for side in [&self.left, &self.right] {
             if side.len() > PER_SIDE {
-                return Err(format!("С каждой стороны не больше {PER_SIDE} капсул"));
+                return Err(match lang() {
+                    Lang::Ru => format!("С каждой стороны не больше {PER_SIDE} капсул"),
+                    Lang::En => format!("At most {PER_SIDE} capsules per side"),
+                });
             }
         }
         if self.cards.is_empty() {
-            return Err("Оставь хотя бы одну карточку".into());
+            return Err(tr("Оставь хотя бы одну карточку", "Keep at least one card").into());
         }
         for list in [&self.left, &self.right, &self.cards] {
             if let Some(w) = list.iter().find(|w| !WIDGETS.contains(&w.as_str())) {
-                return Err(format!("Неизвестный виджет: {w}"));
+                return Err(format!("{}: {w}", tr("Неизвестный виджет", "Unknown widget")));
             }
         }
         Ok(())

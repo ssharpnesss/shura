@@ -147,14 +147,14 @@ fn set_output(id: String, sh: TState<Shared>) {
 
 #[tauri::command]
 fn clip_copy(index: usize, sh: TState<Shared>) -> Result<(), String> {
-    let text = sh.ui.lock().unwrap().clips.get(index).cloned().ok_or("Нет такой записи")?;
+    let text = sh.ui.lock().unwrap().clips.get(index).cloned().ok_or(i18n::tr("Нет такой записи", "No such entry"))?;
     clip::copy(&text)
 }
 
 #[tauri::command]
 async fn translate_clip(index: usize, app: AppHandle) -> Result<String, String> {
-    let text = app.state::<Shared>().ui.lock().unwrap().clips.get(index).cloned().ok_or("Нет такой записи")?;
-    tauri::async_runtime::spawn_blocking(move || translate::translate(&text)).await.map_err(|e| e.to_string())?
+    let text = app.state::<Shared>().ui.lock().unwrap().clips.get(index).cloned().ok_or(i18n::tr("Нет такой записи", "No such entry"))?;
+    tauri::async_runtime::spawn_blocking(move || translate::translate(&text, i18n::lang())).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -188,7 +188,7 @@ fn shelf_remove(path: Option<String>, app: AppHandle) {
 
 #[tauri::command]
 fn shelf_drag(path: String, app: AppHandle) -> Result<(), String> {
-    let win = app.get_webview_window("island").ok_or("нет окна")?;
+    let win = app.get_webview_window("island").ok_or(i18n::tr("нет окна", "no window"))?;
     let hwnd = win.hwnd().map_err(|e| e.to_string())?.0 as isize;
     app.run_on_main_thread(move || {
         if let Err(e) = shelf::drag_out(hwnd as *mut std::ffi::c_void, &path) {
@@ -200,7 +200,7 @@ fn shelf_drag(path: String, app: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 async fn shelf_action(path: String, action: String, app: AppHandle) -> Result<(), String> {
-    let owner = app.get_webview_window("island").ok_or("нет окна")?.hwnd().map_err(|e| e.to_string())?.0 as isize;
+    let owner = app.get_webview_window("island").ok_or(i18n::tr("нет окна", "no window"))?.hwnd().map_err(|e| e.to_string())?.0 as isize;
     let res = tauri::async_runtime::spawn_blocking(move || -> Result<Option<(String, String)>, String> {
         if action == "move" {
             let Some(dir) = convert::pick_folder(owner) else { return Ok(None) };
@@ -267,6 +267,7 @@ fn apply_lang(app: &AppHandle, cfg: &Config) {
     let _ = i18n::write_file(&config::dir(), l);
     let sh = app.state::<Shared>();
     sh.ui.lock().unwrap().lang = l;
+    sh.sessions.lock().unwrap().lang = l;
     let tray = sh.tray.lock().unwrap();
     if let Some([settings, quit]) = tray.as_ref() {
         let _ = settings.set_text(i18n::tr("Настройки", "Settings"));

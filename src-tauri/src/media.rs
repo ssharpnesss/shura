@@ -1,3 +1,4 @@
+use crate::i18n::tr;
 use serde::Serialize;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -30,7 +31,7 @@ pub fn anchor(prev: Option<bool>, playing: bool, since: i64, updated: i64, now: 
 pub fn app_name(aumid: &str) -> String {
     let l = aumid.to_lowercase();
     if l.contains("yandex") {
-        return if l.contains("music") { "Яндекс Музыка" } else { "Яндекс Браузер" }.into();
+        return if l.contains("music") { tr("Яндекс Музыка", "Yandex Music") } else { tr("Яндекс Браузер", "Yandex Browser") }.into();
     }
     let known = [
         ("spotify", "Spotify"),

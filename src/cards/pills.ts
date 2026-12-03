@@ -19,7 +19,7 @@ export const PILLS: Record<CardId, (s: State) => string> = {
       : `<span class="note">♪</span>`,
   github: (s) => `<i class="p-sq"></i>${txt(s.github.value ? `${s.github.value.current_streak} дн` : "—")}`,
   weather: (s) => (s.weather.value ? `${ICON[sky(s.weather.value.code)]}${txt(`${Math.round(s.weather.value.temp)}°`)}` : txt("—")),
-  clock: () => `${ICON.clock}${txt(hm(new Date()))}`,
+  clock: () => txt(hm(new Date()), "p-clock"),
   volume: (s) => `${s.audio.muted ? ICON.muted : ICON.speaker}${txt(s.audio.muted ? "0%" : `${Math.round(s.audio.volume * 100)}%`)}`,
   mic: (s) =>
     `<span class="${s.audio.mic_muted ? "p-off" : ""}">${s.audio.mic_muted ? ICON.micOff : ICON.mic}</span>${s.audio.mic_users.length ? `<i class="p-dot live"></i>` : ""}`,

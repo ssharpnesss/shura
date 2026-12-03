@@ -749,6 +749,7 @@ button {
   font-weight: 600;
 }
 
+.p-clock { font-size: 14px; font-variant-numeric: tabular-nums; }
 .p-dim { color: var(--muted); }
 .p-hot { color: var(--amber); }
 .p-off { color: #ff5a6e; display: inline-flex; }

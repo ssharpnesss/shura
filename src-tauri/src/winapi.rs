@@ -26,6 +26,17 @@ pub fn over_maximized(zoomed: bool, exe: Option<&str>, apps: &[String]) -> bool 
     zoomed && exe.is_some_and(|e| apps.iter().any(|a| a.eq_ignore_ascii_case(e)))
 }
 
+pub fn monitor_off() {
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, HWND_BROADCAST, SC_MONITORPOWER, WM_SYSCOMMAND};
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        unsafe {
+            let _ = PostMessageW(Some(HWND_BROADCAST), WM_SYSCOMMAND, WPARAM(SC_MONITORPOWER as usize), LPARAM(2));
+        }
+    });
+}
+
 pub fn foreground_zoomed() -> bool {
     use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, IsZoomed};
     unsafe { IsZoomed(GetForegroundWindow()).as_bool() }

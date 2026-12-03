@@ -135,7 +135,7 @@ export function system(s: State): string {
     if (g.vram_total) parts.push(meter("Видеопамять", `${gb(g.vram_used)} / ${gb(g.vram_total)} ГБ`, g.vram_used / g.vram_total));
   }
   if (y.battery) parts.push(meter(y.battery.charging ? "Батарея · заряжается" : "Батарея", `${y.battery.percent}%`, y.battery.percent / 100, !y.battery.charging && y.battery.percent <= 15));
-  return `<div class="w-head"><span class="title">Система</span>${g && g.temp >= 85 ? `<span class="stale">GPU перегрелась</span>` : ""}</div><div class="meters">${parts.join("")}</div>`;
+  return `<div class="w-head"><span class="title">Система</span>${g && g.temp >= 85 ? `<span class="stale">GPU перегрелась</span>` : ""}<button class="link" data-act="monitor-off">Погасить монитор</button></div><div class="meters">${parts.join("")}</div>`;
 }
 
 export function network(s: State): string {

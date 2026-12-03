@@ -152,6 +152,11 @@ async fn translate_clip(index: usize, app: AppHandle) -> Result<String, String> 
 }
 
 #[tauri::command]
+fn monitor_off() {
+    winapi::monitor_off();
+}
+
+#[tauri::command]
 fn copy_text(text: String) -> Result<(), String> {
     clip::copy(&text)
 }
@@ -537,6 +542,7 @@ pub fn run() {
             shelf_action,
             translate_clip,
             copy_text,
+            monitor_off,
             media_control,
             get_config,
             save_config,

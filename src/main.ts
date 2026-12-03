@@ -171,6 +171,7 @@ const ACT: Record<string, (arg: string) => Promise<unknown>> = {
   clip: (i) => invoke("clip_copy", { index: Number(i) }),
   "shelf-rm": (path) => invoke("shelf_remove", { path }),
   "shelf-clear": () => invoke("shelf_remove", { path: null }),
+  "monitor-off": () => invoke("monitor_off"),
 };
 
 document.addEventListener("click", (e) => {

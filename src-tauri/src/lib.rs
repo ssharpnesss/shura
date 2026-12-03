@@ -4,6 +4,7 @@ pub mod clip;
 pub mod config;
 pub mod convert;
 pub mod github;
+pub mod i18n;
 pub mod media;
 pub mod net;
 pub mod peek;
@@ -46,6 +47,10 @@ struct UiState {
     left: Vec<String>,
     right: Vec<String>,
     cards: Vec<String>,
+    lang: i18n::Lang,
+    translator: bool,
+    monitor_off: bool,
+    shelf_actions: bool,
 }
 
 #[derive(Clone, Deserialize)]
@@ -64,6 +69,7 @@ struct Shared {
     peeks: Mutex<PeekQueue>,
     hit: Mutex<Vec<Hit>>,
     audio: Mutex<Option<Sender<audio::Cmd>>>,
+    tray: Mutex<Option<[MenuItem<tauri::Wry>; 2]>>,
 }
 
 #[derive(Clone, Serialize)]
@@ -242,7 +248,11 @@ async fn save_config(cfg: Config, app: AppHandle) -> Result<(), String> {
         ui.left = cfg.left.clone();
         ui.right = cfg.right.clone();
         ui.cards = cfg.cards.clone();
+        ui.translator = cfg.translator;
+        ui.monitor_off = cfg.monitor_off;
+        ui.shelf_actions = cfg.shelf_actions;
     }
+    apply_lang(&app, &cfg);
     *sh.cfg.lock().unwrap() = cfg;
     for w in sh.wake.lock().unwrap().iter() {
         let _ = w.send(());
@@ -251,22 +261,62 @@ async fn save_config(cfg: Config, app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+fn apply_lang(app: &AppHandle, cfg: &Config) {
+    let l = i18n::resolve(&cfg.lang, i18n::system_is_ru());
+    i18n::set(l);
+    let _ = i18n::write_file(&config::dir(), l);
+    let sh = app.state::<Shared>();
+    sh.ui.lock().unwrap().lang = l;
+    let tray = sh.tray.lock().unwrap();
+    if let Some([settings, quit]) = tray.as_ref() {
+        let _ = settings.set_text(i18n::tr("Настройки", "Settings"));
+        let _ = quit.set_text(i18n::tr("Выход", "Quit"));
+    }
+}
+
 #[tauri::command]
-async fn install_claude() -> Result<String, String> {
+fn resolve_lang(setting: String) -> i18n::Lang {
+    i18n::resolve(&setting, i18n::system_is_ru())
+}
+
+/// Runs `shura-hook` from next to `shura.exe`; stdout on success, stderr on failure.
+fn run_hook(args: &[&str]) -> Result<String, String> {
     use std::os::windows::process::CommandExt;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let hook = exe.with_file_name("shura-hook.exe");
     let out = std::process::Command::new(&hook)
-        .arg("install")
+        .args(args)
         .creation_flags(0x0800_0000)
         .output()
-        .map_err(|e| format!("Не нашёл {}: {e}", hook.display()))?;
-    let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        .map_err(|_| i18n::tr("Не нашёл shura-hook.exe", "shura-hook.exe not found").to_string())?;
     if out.status.success() {
-        Ok(text)
+        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
     } else {
-        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        let detail = err.strip_prefix("error ").unwrap_or(&err);
+        Err(format!("{}: {detail}", i18n::tr("Ошибка", "Error")))
     }
+}
+
+#[tauri::command]
+async fn install_claude() -> Result<String, String> {
+    let out = run_hook(&["install"])?;
+    let mut text = i18n::tr("Подключено. Перезапусти сессии Claude Code.", "Connected. Restart your Claude Code sessions.").to_string();
+    if out == "ok foreign-statusline" {
+        text += i18n::tr(" statusLine уже занят, лимиты не появятся.", " statusLine is taken, limits won't show.");
+    }
+    Ok(text)
+}
+
+#[tauri::command]
+async fn uninstall_claude() -> Result<String, String> {
+    let out = run_hook(&["uninstall"])?;
+    Ok(if out == "ok nothing" { i18n::tr("Уже отключено.", "Already disconnected.") } else { i18n::tr("Отключено.", "Disconnected.") }.into())
+}
+
+#[tauri::command]
+async fn claude_status() -> bool {
+    run_hook(&["status"]).is_ok_and(|s| s == "connected")
 }
 
 #[tauri::command]
@@ -514,16 +564,28 @@ pub fn run() {
     let threshold = cfg.limit_threshold;
     let port = cfg.port;
     let (left, right, cards) = (cfg.left.clone(), cfg.right.clone(), cfg.cards.clone());
+    let (tr_on, mon_on, acts_on) = (cfg.translator, cfg.monitor_off, cfg.shelf_actions);
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|_, _, _| {}))
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .manage(Shared {
             alert: Mutex::new(LimitAlert::new(threshold)),
-            ui: Mutex::new(UiState { threshold, left, right, cards, shelf: shelf::load(&shelf::path()), ..Default::default() }),
+            ui: Mutex::new(UiState {
+                threshold,
+                left,
+                right,
+                cards,
+                translator: tr_on,
+                monitor_off: mon_on,
+                shelf_actions: acts_on,
+                shelf: shelf::load(&shelf::path()),
+                ..Default::default()
+            }),
             sessions: Mutex::new(Sessions::default()),
             peeks: Mutex::new(PeekQueue::default()),
             hit: Mutex::new(vec![]),
             audio: Mutex::new(None),
+            tray: Mutex::new(None),
             cfg: Mutex::new(cfg),
             wake: Mutex::new(vec![]),
             usage_wake: Mutex::new(None),
@@ -547,6 +609,9 @@ pub fn run() {
             get_config,
             save_config,
             install_claude,
+            uninstall_claude,
+            claude_status,
+            resolve_lang,
             get_autostart,
             set_autostart,
             show_settings
@@ -570,6 +635,12 @@ pub fn run() {
                     _ => {}
                 })
                 .build(app)?;
+            {
+                let sh = app.state::<Shared>();
+                *sh.tray.lock().unwrap() = Some([settings, quit]);
+                let cfg = sh.cfg.lock().unwrap().clone();
+                apply_lang(app.handle(), &cfg);
+            }
 
             if first_run && !cfg!(debug_assertions) {
                 use tauri_plugin_autostart::ManagerExt;

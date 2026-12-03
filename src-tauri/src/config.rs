@@ -24,6 +24,10 @@ pub struct Config {
     pub cards: Vec<String>,
     pub maximized_mode: MaxMode,
     pub maximized_apps: Vec<String>,
+    pub lang: String,
+    pub translator: bool,
+    pub monitor_off: bool,
+    pub shelf_actions: bool,
 }
 
 pub const WIDGETS: [&str; 13] = [
@@ -47,6 +51,10 @@ impl Default for Config {
             cards: WIDGETS.map(String::from).to_vec(),
             maximized_mode: MaxMode::Thin,
             maximized_apps: ["chrome.exe", "msedge.exe", "firefox.exe", "browser.exe", "opera.exe"].map(String::from).to_vec(),
+            lang: "auto".into(),
+            translator: true,
+            monitor_off: true,
+            shelf_actions: true,
         }
     }
 }
@@ -87,6 +95,9 @@ impl Config {
         }
         if self.cards.is_empty() {
             self.cards = WIDGETS.map(String::from).to_vec();
+        }
+        if !["auto", "ru", "en"].contains(&self.lang.as_str()) {
+            self.lang = "auto".into();
         }
     }
 
@@ -229,5 +240,19 @@ mod tests {
         let c = load_or_create(&p);
         assert_eq!(c, Config::default());
         assert_eq!(std::fs::read_to_string(&p).unwrap(), "{oops");
+    }
+
+    #[test]
+    fn old_config_gets_new_defaults() {
+        let c: Config = serde_json::from_str(r#"{"city":"Moscow"}"#).unwrap();
+        assert!(c.translator && c.monitor_off && c.shelf_actions);
+        assert_eq!(c.lang, "auto");
+    }
+
+    #[test]
+    fn clean_resets_unknown_lang() {
+        let mut c = Config { lang: "de".into(), ..Config::default() };
+        c.clean();
+        assert_eq!(c.lang, "auto");
     }
 }

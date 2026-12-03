@@ -36,6 +36,14 @@ pub fn add(items: &mut Vec<Item>, paths: &[String]) {
     items.drain(..extra);
 }
 
+pub fn replace(items: &mut [Item], old: &str, new: &str) {
+    let path = Path::new(new);
+    for i in items.iter_mut().filter(|i| i.path.eq_ignore_ascii_case(old)) {
+        i.path = new.to_string();
+        i.name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| new.to_string());
+    }
+}
+
 pub fn drag_out(hwnd: *mut std::ffi::c_void, file: &str) -> windows::core::Result<()> {
     use windows::core::HSTRING;
     use windows::Win32::Foundation::HWND;
@@ -64,6 +72,16 @@ mod tests {
         add(&mut items, &many);
         assert_eq!(items.len(), KEEP);
         assert_eq!(items.last().unwrap().name, "f19.txt");
+    }
+
+    #[test]
+    fn replace_updates_path_and_name() {
+        let mut items = vec![];
+        add(&mut items, &["C:\\a\\x.txt".into(), "C:\\a\\y.txt".into()]);
+        replace(&mut items, "C:\\a\\x.txt", "D:\\b\\x (1).txt");
+        assert_eq!(items[0].path, "D:\\b\\x (1).txt");
+        assert_eq!(items[0].name, "x (1).txt");
+        assert_eq!(items[1].path, "C:\\a\\y.txt");
     }
 
     #[test]

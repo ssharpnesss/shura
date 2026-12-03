@@ -2,6 +2,7 @@ pub mod audio;
 pub mod claude;
 pub mod clip;
 pub mod config;
+pub mod convert;
 pub mod github;
 pub mod media;
 pub mod net;

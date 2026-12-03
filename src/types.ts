@@ -73,6 +73,10 @@ export interface State {
   left: CardId[];
   right: CardId[];
   cards: CardId[];
+  lang: "ru" | "en";
+  translator: boolean;
+  monitor_off: boolean;
+  shelf_actions: boolean;
 }
 
 export interface Audio {

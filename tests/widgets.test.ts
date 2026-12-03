@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { idle, left, pause, pomodoro, resume, start, tick, REST, WORK } from "../src/timer.ts";
 import { arrange, GAP } from "../src/layout.ts";
+import { clipboard, shelf, system } from "../src/cards/widgets.ts";
+import type { State } from "../src/types.ts";
 
 test("timer_counts_down_and_finishes", () => {
   const t = start(60, 0);
@@ -131,4 +133,24 @@ test("collapse_clears_translations", () => {
   translated.set("a", "b");
   collapse("clipboard");
   assert.equal(translated.size, 0);
+});
+
+test("toggles_hide_optional_buttons", () => {
+  const base = {
+    clips: ["secret"],
+    shelf: [{ path: "C:\a.png", name: "a.png", dir: false }],
+    sys: { cpu: 10, ram_used: 1, ram_total: 2, gpu: null, battery: null },
+    translator: true,
+    monitor_off: true,
+    shelf_actions: true,
+  } as unknown as State;
+  shown.add("secret");
+  const off = { ...base, translator: false, monitor_off: false, shelf_actions: false } as State;
+  assert.match(clipboard(base), /data-act="tr"/);
+  assert.doesNotMatch(clipboard(off), /data-act="tr"/);
+  assert.match(shelf(base), /data-act="shelf-more"/);
+  assert.doesNotMatch(shelf(off), /data-act="shelf-more"/);
+  assert.match(system(base), /data-act="monitor-off"/);
+  assert.doesNotMatch(system(off), /data-act="monitor-off"/);
+  shown.clear();
 });

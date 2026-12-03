@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import type { CardId, State } from "../types";
 import { ICON } from "./icons";
 import { clock } from "./progress";
@@ -17,7 +18,7 @@ export const PILLS: Record<CardId, (s: State) => string> = {
     s.media.title
       ? `${s.media.art ? `<img class="p-art" src="${s.media.art}" alt="">` : `<span class="note">♪</span>`}<span class="eq${s.media.playing ? " on" : ""}">${"<i></i>".repeat(4)}</span>`
       : `<span class="note">♪</span>`,
-  github: (s) => `<i class="p-sq"></i>${txt(s.github.value ? `${s.github.value.current_streak} дн` : "—")}`,
+  github: (s) => `<i class="p-sq"></i>${txt(s.github.value ? t("pill.days", { n: s.github.value.current_streak }) : "—")}`,
   weather: (s) => (s.weather.value ? `${ICON[sky(s.weather.value.code)]}${txt(`${Math.round(s.weather.value.temp)}°`)}` : txt("—")),
   clock: () => txt(hm(new Date()), "p-clock"),
   volume: (s) => `${s.audio.muted ? ICON.muted : ICON.speaker}${txt(s.audio.muted ? "0%" : `${Math.round(s.audio.volume * 100)}%`)}`,

@@ -1,9 +1,14 @@
+use crate::i18n::tr;
 
 use crate::claude::{Limits, Window};
 use serde_json::Value;
 
-pub const NO_TOKEN: &str = "Нет входа в Claude Code";
-pub const EXPIRED: &str = "Токен Claude устарел, открой Claude Code";
+pub fn no_token() -> String {
+    tr("Нет входа в Claude Code", "Not signed in to Claude Code").into()
+}
+pub fn expired() -> String {
+    tr("Токен Claude устарел, открой Claude Code", "Claude token expired, open Claude Code").into()
+}
 
 pub fn token_from(json: &str) -> Option<String> {
     let v: Value = serde_json::from_str(json).ok()?;
@@ -35,8 +40,8 @@ fn credentials_path() -> Option<std::path::PathBuf> {
 pub fn fetch() -> Result<Limits, String> {
     let text = credentials_path()
         .and_then(|p| std::fs::read_to_string(p).ok())
-        .ok_or(NO_TOKEN)?;
-    let token = token_from(&text).ok_or(NO_TOKEN)?;
+        .ok_or_else(no_token)?;
+    let token = token_from(&text).ok_or_else(no_token)?;
     let resp = ureq::get("https://api.anthropic.com/api/oauth/usage")
         .timeout(std::time::Duration::from_secs(15))
         .set("Authorization", &format!("Bearer {token}"))
@@ -44,12 +49,12 @@ pub fn fetch() -> Result<Limits, String> {
         .set("User-Agent", "shura")
         .call();
     let body = match resp {
-        Ok(r) => r.into_string().map_err(|_| crate::weather::NO_NETWORK.to_string())?,
-        Err(ureq::Error::Status(401 | 403, _)) => return Err(EXPIRED.into()),
-        Err(ureq::Error::Status(code, _)) => return Err(format!("Anthropic ответил {code}")),
-        Err(_) => return Err(crate::weather::NO_NETWORK.into()),
+        Ok(r) => r.into_string().map_err(|_| crate::weather::no_network())?,
+        Err(ureq::Error::Status(401 | 403, _)) => return Err(expired()),
+        Err(ureq::Error::Status(code, _)) => return Err(format!("{} {code}", tr("Anthropic ответил", "Anthropic replied"))),
+        Err(_) => return Err(crate::weather::no_network()),
     };
-    parse_usage(&body).ok_or_else(|| "Лимиты: неожиданный ответ".into())
+    parse_usage(&body).ok_or_else(|| tr("Лимиты: неожиданный ответ", "Limits: unexpected reply").into())
 }
 
 #[cfg(test)]

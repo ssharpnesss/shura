@@ -1,3 +1,4 @@
+use crate::i18n::tr;
 use std::path::{Path, PathBuf};
 
 const NO_WINDOW: u32 = 0x0800_0000;
@@ -45,7 +46,7 @@ pub fn ffmpeg_args(action: &str, input: &Path, output: &Path) -> Option<Vec<Stri
 
 fn spawn_error(e: std::io::Error) -> String {
     if e.kind() == std::io::ErrorKind::NotFound {
-        "Нужен ffmpeg: winget install Gyan.FFmpeg".into()
+        tr("Нужен ffmpeg: winget install Gyan.FFmpeg", "ffmpeg is needed: winget install Gyan.FFmpeg").into()
     } else {
         e.to_string()
     }
@@ -60,15 +61,15 @@ fn split(p: &Path) -> (PathBuf, String) {
 pub fn run(input: &str, action: &str) -> Result<String, String> {
     use std::os::windows::process::CommandExt;
     let input = Path::new(input);
-    let ext = out_ext(action).ok_or("Неизвестное действие")?;
+    let ext = out_ext(action).ok_or(tr("Неизвестное действие", "Unknown action"))?;
     let (dir, stem) = split(input);
     let output = free_name(&dir, &stem, ext);
-    let args = ffmpeg_args(action, input, &output).ok_or("Неизвестное действие")?;
+    let args = ffmpeg_args(action, input, &output).ok_or(tr("Неизвестное действие", "Unknown action"))?;
     let out = std::process::Command::new("ffmpeg").args(args).creation_flags(NO_WINDOW).output().map_err(spawn_error)?;
     if !out.status.success() {
         let _ = std::fs::remove_file(&output);
         let err = String::from_utf8_lossy(&out.stderr);
-        let line = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("ffmpeg завершился с ошибкой");
+        let line = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or(tr("ffmpeg завершился с ошибкой", "ffmpeg failed"));
         return Err(line.trim().to_string());
     }
     Ok(output.to_string_lossy().into())
@@ -81,7 +82,7 @@ pub fn move_to(src: &str, dir: &Path) -> Result<String, String> {
     let dst = free_name(dir, &stem, &ext);
     if std::fs::rename(src, &dst).is_err() {
         if src.is_dir() {
-            return Err("Папку на другой диск переместить не получилось".into());
+            return Err(tr("Папку на другой диск переместить не получилось", "Couldn't move the folder to another drive").into());
         }
         std::fs::copy(src, &dst).map_err(|e| e.to_string())?;
         std::fs::remove_file(src).map_err(|e| e.to_string())?;

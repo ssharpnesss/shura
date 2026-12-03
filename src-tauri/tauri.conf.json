@@ -46,6 +46,7 @@
     "targets": [
       "nsis"
     ],
+    "createUpdaterArtifacts": true,
     "externalBin": [
       "binaries/shura-hook"
     ],
@@ -59,5 +60,16 @@
       "icons/128x128.png",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IERFNUNFNUU3MTBGMTMwMUUKUldRZU1QRVE1K1ZjM2w2WlJtUzlkbVNZNmN0ekg2TGZxeHVzNVlPeXhiUTVXdmlIeEFMMlpEMjEK",
+      "endpoints": [
+        "https://github.com/ssharpnesss/shura/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

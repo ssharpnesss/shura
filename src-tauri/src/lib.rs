@@ -13,6 +13,7 @@ pub mod shelf;
 pub mod sys;
 pub mod translate;
 pub mod usage;
+pub mod update;
 pub mod weather;
 pub mod winapi;
 
@@ -51,6 +52,7 @@ struct UiState {
     translator: bool,
     monitor_off: bool,
     shelf_actions: bool,
+    update: Option<update::UpdateUi>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -70,6 +72,9 @@ struct Shared {
     hit: Mutex<Vec<Hit>>,
     audio: Mutex<Option<Sender<audio::Cmd>>>,
     tray: Mutex<Option<[MenuItem<tauri::Wry>; 2]>>,
+    menu: Mutex<Option<Menu<tauri::Wry>>>,
+    update_item: Mutex<Option<MenuItem<tauri::Wry>>>,
+    update_seen: Mutex<Option<String>>,
 }
 
 #[derive(Clone, Serialize)]
@@ -104,6 +109,7 @@ fn card_for(r: &PeekReason) -> &'static str {
         PeekReason::Limit => "limits",
         PeekReason::Track => "music",
         PeekReason::Heat => "system",
+        PeekReason::Update => "update",
     }
 }
 
@@ -276,6 +282,108 @@ fn apply_lang(app: &AppHandle, cfg: &Config) {
         let _ = settings.set_text(i18n::tr("Настройки", "Settings"));
         let _ = quit.set_text(i18n::tr("Выход", "Quit"));
     }
+    drop(tray);
+    let version = sh.ui.lock().unwrap().update.as_ref().map(|u| u.version.clone());
+    let item = sh.update_item.lock().unwrap().clone();
+    if let (Some(item), Some(v)) = (item, version) {
+        let _ = item.set_text(update::tray_text(&v));
+    }
+}
+
+/// Checks GitHub Releases at start and every 6 hours; release builds only.
+fn spawn_updater(app: AppHandle) {
+    if cfg!(debug_assertions) {
+        return;
+    }
+    std::thread::spawn(move || loop {
+        use tauri_plugin_updater::UpdaterExt;
+        let found = app
+            .updater()
+            .ok()
+            .and_then(|u| tauri::async_runtime::block_on(u.check()).ok())
+            .flatten();
+        if let Some(u) = found {
+            offer_update(&app, u.version);
+        }
+        std::thread::sleep(update::CHECK_EVERY);
+    });
+}
+
+fn offer_update(app: &AppHandle, version: String) {
+    let sh = app.state::<Shared>();
+    let cur = sh.ui.lock().unwrap().update.clone();
+    if cur.as_ref().map(|u| u.version.as_str()) != Some(version.as_str()) {
+        let ui = update::UpdateUi { version: version.clone(), ..Default::default() };
+        emit_patch(app, "update", Some(ui), |s, v| s.update = v);
+    }
+    if update::first_sight(&mut sh.update_seen.lock().unwrap(), &version) {
+        push_peek(app, PeekReason::Update);
+    }
+    // Menu calls wait for the main thread, so no lock is held across them.
+    let existing = sh.update_item.lock().unwrap().clone();
+    if let Some(i) = existing {
+        let _ = i.set_text(update::tray_text(&version));
+        return;
+    }
+    let menu = sh.menu.lock().unwrap().clone();
+    let Some(menu) = menu else { return };
+    if let Ok(i) = MenuItem::with_id(app, "update", update::tray_text(&version), true, None::<&str>) {
+        if menu.insert(&i, 0).is_ok() {
+            *sh.update_item.lock().unwrap() = Some(i);
+        }
+    }
+}
+
+fn drop_update(app: &AppHandle) {
+    let sh = app.state::<Shared>();
+    emit_patch(app, "update", None, |s, v| s.update = v);
+    let item = sh.update_item.lock().unwrap().take();
+    let menu = sh.menu.lock().unwrap().clone();
+    if let (Some(i), Some(menu)) = (item, menu) {
+        let _ = menu.remove(&i);
+    }
+}
+
+async fn do_install(app: AppHandle) {
+    use tauri_plugin_updater::UpdaterExt;
+    let snapshot = {
+        let sh = app.state::<Shared>();
+        let mut ui = sh.ui.lock().unwrap();
+        if !update::begin(&mut ui.update) {
+            return;
+        }
+        ui.update.clone()
+    };
+    emit_patch(&app, "update", snapshot, |s, v| s.update = v);
+    let result = match app.updater() {
+        Ok(u) => match u.check().await {
+            Ok(Some(found)) => found.download_and_install(|_, _| {}, || {}).await.map(|_| true),
+            Ok(None) => Ok(false),
+            Err(e) => Err(e),
+        },
+        Err(e) => Err(e),
+    };
+    match result {
+        Ok(true) => {}
+        Ok(false) => drop_update(&app),
+        Err(e) => {
+            let failed = {
+                let sh = app.state::<Shared>();
+                let mut ui = sh.ui.lock().unwrap();
+                if let Some(u) = ui.update.as_mut() {
+                    u.busy = false;
+                    u.error = Some(format!("{} {e}", i18n::tr("Не удалось обновить:", "Update failed:")));
+                }
+                ui.update.clone()
+            };
+            emit_patch(&app, "update", failed, |s, v| s.update = v);
+        }
+    }
+}
+
+#[tauri::command]
+async fn install_update(app: AppHandle) {
+    do_install(app).await;
 }
 
 #[tauri::command]
@@ -531,7 +639,7 @@ fn spawn_window_loop(app: AppHandle, win: WebviewWindow) {
                     let valid = |r: &PeekReason| match r {
                         PeekReason::SessionDone(id) => sessions.get(id).is_some_and(|s| s.status == SessionStatus::WaitingUser),
                         PeekReason::SessionPermission(id) => sessions.get(id).is_some_and(|s| s.status == SessionStatus::WaitingPermission),
-                        PeekReason::Limit | PeekReason::Track | PeekReason::Heat => true,
+                        PeekReason::Limit | PeekReason::Track | PeekReason::Heat | PeekReason::Update => true,
                     };
                     let next = sh.peeks.lock().unwrap().pop_ready(fullscreen, valid);
                     drop(sessions);
@@ -572,6 +680,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|_, _, _| {}))
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Shared {
             alert: Mutex::new(LimitAlert::new(threshold)),
             ui: Mutex::new(UiState {
@@ -590,6 +699,9 @@ pub fn run() {
             hit: Mutex::new(vec![]),
             audio: Mutex::new(None),
             tray: Mutex::new(None),
+            menu: Mutex::new(None),
+            update_item: Mutex::new(None),
+            update_seen: Mutex::new(None),
             cfg: Mutex::new(cfg),
             wake: Mutex::new(vec![]),
             usage_wake: Mutex::new(None),
@@ -616,6 +728,7 @@ pub fn run() {
             uninstall_claude,
             claude_status,
             resolve_lang,
+            install_update,
             get_autostart,
             set_autostart,
             show_settings
@@ -629,19 +742,24 @@ pub fn run() {
 
             let settings = MenuItem::with_id(app, "settings", "Настройки", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Выход", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&settings, &quit])?;
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().unwrap().clone())
                 .tooltip("shura")
-                .menu(&Menu::with_items(app, &[&settings, &quit])?)
+                .menu(&menu)
                 .on_menu_event(|app, e| match e.id().as_ref() {
                     "settings" => open_settings(app),
                     "quit" => app.exit(0),
+                    "update" => {
+                        tauri::async_runtime::spawn(do_install(app.clone()));
+                    }
                     _ => {}
                 })
                 .build(app)?;
             {
                 let sh = app.state::<Shared>();
                 *sh.tray.lock().unwrap() = Some([settings, quit]);
+                *sh.menu.lock().unwrap() = Some(menu);
                 let cfg = sh.cfg.lock().unwrap().clone();
                 apply_lang(app.handle(), &cfg);
             }
@@ -654,6 +772,7 @@ pub fn run() {
             let handle = app.handle().clone();
             spawn_claude(handle.clone(), port);
             spawn_pollers(&handle);
+            spawn_updater(handle.clone());
             spawn_window_loop(handle, win);
             Ok(())
         })

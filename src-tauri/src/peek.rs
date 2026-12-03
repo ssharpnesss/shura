@@ -36,6 +36,7 @@ fn key(r: &PeekReason) -> &str {
         PeekReason::Limit => "\0limit",
         PeekReason::Track => "\0track",
         PeekReason::Heat => "\0heat",
+        PeekReason::Update => "\0update",
     }
 }
 
@@ -68,6 +69,15 @@ mod tests {
             q.pop_ready(false, |r| matches!(r, PeekReason::Track)),
             Some(PeekReason::Track)
         );
+        assert_eq!(q.pop_ready(false, |_| true), None);
+    }
+
+    #[test]
+    fn update_dedup() {
+        let mut q = PeekQueue::default();
+        q.push(PeekReason::Update);
+        q.push(PeekReason::Update);
+        assert_eq!(q.pop_ready(false, |_| true), Some(PeekReason::Update));
         assert_eq!(q.pop_ready(false, |_| true), None);
     }
 

@@ -17,6 +17,8 @@ import type { Size } from "./layout";
 import { enabled, pickCard, stepCard } from "./cards/order";
 import { collapse } from "./cards/reveal";
 import { update } from "./cards/update";
+import { alive, modCard, modOf, modPill } from "./cards/module";
+import { esc, now } from "./cards/util";
 
 export const CARDS: CardId[] = [
   "sessions",
@@ -73,8 +75,25 @@ export function put(el: Element, h: string): boolean {
   return true;
 }
 
+const isMod = (card: string) => card.startsWith("mod:");
+
+/** A card's name: the module's title for module cards. */
+export function cardName(card: string, s: State | null): string {
+  if (!isMod(card)) return t(`card.${card}`);
+  const id = card.slice(4);
+  return s?.modules?.find((m) => m.id === id)?.title ?? id;
+}
+
+export function renderCard(card: CardId, s: State): string {
+  return isMod(card) ? modCard(modOf(s, card), cardName(card, s), now()) : RENDER[card](s);
+}
+
+export function pillOf(card: CardId, s: State): string {
+  return isMod(card) ? modPill(modOf(s, card), now()) : PILLS[card](s);
+}
+
 export function paintCard(el: Element, card: CardId, s: State) {
-  if (!put(el, RENDER[card](s))) return;
+  if (!put(el, renderCard(card, s))) return;
   const canvas = el.querySelector<HTMLCanvasElement>(".halftone");
   if (canvas) renderHalftone(canvas, Number(canvas.dataset.code));
 }
@@ -162,9 +181,14 @@ export class Island {
   }
 
   private list(): CardId[] {
-    const on = this.state?.cards ?? CARDS;
+    const s = this.state;
+    const on = s?.cards ?? CARDS;
     // While Claude waits for an answer the sessions card stays reachable.
-    return enabled(CARDS, this.state?.asks.length ? [...on, "sessions"] : on) as CardId[];
+    const want = s?.asks.length ? [...on, "sessions"] : on;
+    // Module cards join the rotation once their module has sent something live.
+    const mods = s ? on.filter((c) => isMod(c) && alive(modOf(s, c), now())) : [];
+    if (!mods.length) return enabled(CARDS, want) as CardId[];
+    return [...CARDS.filter((c) => want.includes(c)), ...mods] as CardId[];
   }
 
   private expand(on: boolean) {
@@ -212,7 +236,7 @@ export class Island {
     paintCard(this.root.querySelector(".card")!, this.card, s);
     put(
       this.root.querySelector(".dots")!,
-      list.map((c) => `<button data-card="${c}" class="${c === this.card ? "on" : ""}" aria-label="${t(`card.${c}`)}"></button>`).join(""),
+      list.map((c) => `<button data-card="${c}" class="${c === this.card ? "on" : ""}" aria-label="${esc(cardName(c, s))}"></button>`).join(""),
     );
     this.root.dataset.tone = tone(s);
     this.root.dataset.card = this.card;
@@ -287,7 +311,7 @@ export class Pod {
 
   setState(s: State) {
     this.state = s;
-    put(this.pill, PILLS[this.card](s));
+    put(this.pill, pillOf(this.card, s));
     if (this.expanded) paintCard(this.body, this.card, s);
     const w = Math.max(POD.min, Math.ceil(this.pill.getBoundingClientRect().width) + POD.pad);
     if (w !== this.pillW) {

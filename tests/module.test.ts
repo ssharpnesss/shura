@@ -29,8 +29,8 @@ test("mod_card_shows_buttons_and_pressed", () => {
   const html = modCard(view(card({ buttons: [{ id: "off", label: "Выкл" }, { id: "up", label: "Up" }] }), 100, ["off"]), "Биржа", 100);
   assert.match(html, /data-act="mod" data-arg="btc\/off"/);
   assert.match(html, /data-arg="btc\/up"/);
-  assert.match(html, /class="chip on"[^>]*data-arg="btc\/off"/);
-  assert.doesNotMatch(html, /class="chip on"[^>]*data-arg="btc\/up"/);
+  assert.match(html, /class="chip wait"[^>]*data-arg="btc\/off"/);
+  assert.doesNotMatch(html, /class="chip wait"[^>]*data-arg="btc\/up"/);
 });
 
 test("mod_card_shows_value_sub_progress_rows", () => {

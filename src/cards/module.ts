@@ -30,7 +30,7 @@ export function modCard(m: ModView | undefined, title: string, now: number): str
     : "";
   const buttons = c.buttons.length
     ? `<div class="chips">${c.buttons
-        .map((b) => `<button class="chip${m.pressed.includes(b.id) ? " on" : ""}" data-act="mod" data-arg="${esc(m.id)}/${esc(b.id)}">${esc(b.label)}</button>`)
+        .map((b) => `<button class="chip${m.pressed.includes(b.id) ? " wait" : ""}" data-act="mod" data-arg="${esc(m.id)}/${esc(b.id)}">${esc(b.label)}</button>`)
         .join("")}</div>`
     : "";
   return `${head}<div class="m-body">${value}${sub}${bar}${rows}</div>${buttons}`;

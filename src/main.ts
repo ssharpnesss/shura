@@ -176,6 +176,10 @@ const ACT: Record<string, (arg: string) => Promise<unknown>> = {
   "shelf-rm": (path) => invoke("shelf_remove", { path }),
   "shelf-clear": () => invoke("shelf_remove", { path: null }),
   "monitor-off": () => invoke("monitor_off"),
+  mod: (arg) => {
+    const i = arg.indexOf("/");
+    return invoke("module_click", { id: arg.slice(0, i), button: arg.slice(i + 1) });
+  },
 };
 
 document.addEventListener("click", (e) => {
@@ -318,6 +322,8 @@ if (import.meta.env.DEV) {
       clock: { style: "flip", color: "#ffffff", h12: false },
       update: null,
       asks: [],
+      mods: [],
+      modules: [],
       right: ["weather", "clock", "timer"],
     };
     render();

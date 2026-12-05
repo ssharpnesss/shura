@@ -18,6 +18,7 @@ interface Config {
   translator: boolean;
   monitor_off: boolean;
   shelf_actions: boolean;
+  permission_buttons: boolean;
 }
 
 /** [widget id, dictionary key for its name]; "" means an empty slot. */
@@ -73,6 +74,7 @@ async function load() {
   field("translator").checked = c.translator;
   field("monitor_off").checked = c.monitor_off;
   field("shelf_actions").checked = c.shelf_actions;
+  field("permission_buttons").checked = c.permission_buttons;
   await applyLang(c.lang);
   cardBoxes().forEach((b) => (b.checked = c.cards.includes(b.value)));
   for (const side of ["left", "right"] as const) slots(side).forEach((sel, i) => (sel.value = c[side][i] ?? ""));
@@ -120,6 +122,7 @@ form.addEventListener("submit", async (e) => {
     translator: field("translator").checked,
     monitor_off: field("monitor_off").checked,
     shelf_actions: field("shelf_actions").checked,
+    permission_buttons: field("permission_buttons").checked,
   };
   say(t("set.saving"));
   try {

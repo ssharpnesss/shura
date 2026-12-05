@@ -53,6 +53,10 @@ const pairs: Record<string, [string, string]> = {
   "sess.WaitingUser": ["ждёт ответа", "waiting for you"],
   "sess.WaitingPermission": ["ждёт разрешения", "needs permission"],
   "sess.none": ["Нет активных сессий Claude Code", "No active Claude Code sessions"],
+  "perm.allow": ["Разрешить", "Allow"],
+  "perm.always": ["Всегда", "Always"],
+  "perm.deny": ["Отклонить", "Deny"],
+  "perm.more": ["ещё {n}", "{n} more"],
   "sess.title": ["Сессии Claude Code", "Claude Code sessions"],
 
   "dur.dh": ["{d} д {h} ч", "{d} d {h} h"],
@@ -170,6 +174,7 @@ const pairs: Record<string, [string, string]> = {
   "set.translator": ["Переводчик в буфере обмена", "Translator in the clipboard"],
   "set.monitorOff": ["Кнопка «Погасить монитор»", "“Turn off monitor” button"],
   "set.shelfActions": ["Действия с файлами на полке", "File actions on the shelf"],
+  "set.permButtons": ["Кнопки разрешения в капсуле", "Permission buttons in the capsule"],
   "set.ffmpegHint": ["Для действий с файлами нужен ffmpeg: <code>winget install Gyan.FFmpeg</code>.", "File actions need ffmpeg: <code>winget install Gyan.FFmpeg</code>."],
   "set.save": ["Сохранить", "Save"],
   "set.saving": ["Сохраняю…", "Saving…"],

@@ -57,6 +57,14 @@ export interface Session {
   title: string | null;
 }
 
+export interface Ask {
+  id: number;
+  session: string;
+  tool: string;
+  detail: string;
+  always: boolean;
+}
+
 export interface State {
   weather: Polled<Weather>;
   github: Polled<Calendar>;
@@ -78,6 +86,7 @@ export interface State {
   monitor_off: boolean;
   shelf_actions: boolean;
   update: { version: string; busy: boolean; error: string | null } | null;
+  asks: Ask[];
 }
 
 export interface Audio {

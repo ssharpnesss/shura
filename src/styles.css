@@ -652,6 +652,16 @@ button {
 .session.WaitingPermission .dot { background: var(--amber); }
 .session.WaitingPermission .status { color: var(--amber); }
 
+.ask {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 2px 0 6px 20px;
+  min-width: 0;
+}
+
+.ask .chips { align-items: center; }
+
 @keyframes ping {
   50% { opacity: 0.35; }
 }

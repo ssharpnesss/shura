@@ -162,7 +162,9 @@ export class Island {
   }
 
   private list(): CardId[] {
-    return enabled(CARDS, this.state?.cards ?? CARDS) as CardId[];
+    const on = this.state?.cards ?? CARDS;
+    // While Claude waits for an answer the sessions card stays reachable.
+    return enabled(CARDS, this.state?.asks.length ? [...on, "sessions"] : on) as CardId[];
   }
 
   private expand(on: boolean) {

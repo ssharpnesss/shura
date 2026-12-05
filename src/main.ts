@@ -64,7 +64,9 @@ function render() {
 }
 
 function peek(card: CardId, seconds: number) {
-  const pod = pods.find((p) => p.card === card);
+  // A side pod is too small for permission buttons.
+  const asking = card === "sessions" && !!state?.asks.length;
+  const pod = asking ? undefined : pods.find((p) => p.card === card);
   if (pod) pod.peek(seconds);
   else island.peek(card, seconds);
 }
@@ -195,6 +197,11 @@ document.addEventListener("click", (e) => {
     shelfDo(arg);
     return;
   }
+  if (name === "perm") {
+    const [id, choice] = arg.split(":");
+    invoke("answer_permission", { id: Number(id), choice }).catch(() => {});
+    return;
+  }
   if (name === "update") {
     invoke("install_update").catch(() => {});
     return;
@@ -309,6 +316,7 @@ if (import.meta.env.DEV) {
       monitor_off: true,
       shelf_actions: true,
       update: null,
+      asks: [],
       right: ["weather", "clock", "timer"],
     };
     render();

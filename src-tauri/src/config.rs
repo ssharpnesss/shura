@@ -80,6 +80,9 @@ pub struct ModuleEntry {
     pub title: String,
     #[serde(default)]
     pub forgotten: bool,
+    /// Never opens the capsule, even when the card asks to peek.
+    #[serde(default)]
+    pub quiet: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -174,7 +177,7 @@ impl Config {
         if self.modules.len() >= MAX_MODULES {
             return Reg::Full;
         }
-        self.modules.push(ModuleEntry { id: id.into(), title: title.into(), forgotten: false });
+        self.modules.push(ModuleEntry { id: id.into(), title: title.into(), forgotten: false, quiet: false });
         self.cards.push(format!("mod:{id}"));
         Reg::Changed
     }
@@ -187,6 +190,17 @@ impl Config {
             list.retain(|w| *w != card);
         }
         true
+    }
+
+    pub fn set_quiet(&mut self, id: &str, quiet: bool) -> bool {
+        let Some(m) = self.modules.iter_mut().find(|m| m.id == id) else { return false };
+        m.quiet = quiet;
+        true
+    }
+
+    /// The module may open the capsule.
+    pub fn peeks(&self, id: &str) -> bool {
+        self.modules.iter().any(|m| m.id == id && !m.quiet)
     }
 
     /// The card is on in the main capsule or in a side pod.
@@ -425,7 +439,7 @@ mod tests {
     fn register_adds_module_and_card() {
         let mut c = Config::default();
         assert_eq!(c.register("x", "X"), Reg::Changed);
-        assert_eq!(c.modules, vec![ModuleEntry { id: "x".into(), title: "X".into(), forgotten: false }]);
+        assert_eq!(c.modules, vec![ModuleEntry { id: "x".into(), title: "X".into(), forgotten: false, quiet: false }]);
         assert!(c.cards.contains(&"mod:x".to_string()));
         assert_eq!(c.register("x", "X"), Reg::Same);
         assert_eq!(c.register("x", "Y"), Reg::Changed);
@@ -475,6 +489,22 @@ mod tests {
         c.register("x", "X");
         save(&p, &c).unwrap();
         assert!(load_or_create(&p).cards.contains(&"mod:x".to_string()));
+    }
+
+    #[test]
+    fn quiet_module_does_not_peek() {
+        let mut c = Config::default();
+        c.register("x", "X");
+        assert!(c.peeks("x"));
+        assert!(c.set_quiet("x", true));
+        assert!(!c.peeks("x"));
+        assert_eq!(c.register("x", "Y"), Reg::Changed);
+        assert!(!c.peeks("x"));
+        assert!(c.set_quiet("x", false));
+        assert!(c.peeks("x"));
+        assert!(!c.set_quiet("nope", true));
+        let old: ModuleEntry = serde_json::from_str(r#"{"id":"x","title":"X"}"#).unwrap();
+        assert!(!old.quiet);
     }
 
     #[test]

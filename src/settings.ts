@@ -93,11 +93,24 @@ async function showMods() {
         .map((m) => {
           const at = seen.get(m.id);
           const when = at === undefined ? t("set.modsNever") : t("set.modsSeen", { n: Math.floor((now - at) / 60) });
-          return `<div class="mod"><b>${esc(m.title)}</b><span class="muted">${esc(m.id)} · ${when}</span><button type="button" data-forget="${esc(m.id)}">${t("set.modsForget")}</button></div>`;
+          return `<div class="mod"><b>${esc(m.title)}</b><span class="muted">${esc(m.id)} · ${when}</span><label class="check"><input type="checkbox" data-quiet="${esc(m.id)}"${m.quiet ? "" : " checked"} /> ${t("set.modsPeek")}</label><button type="button" data-forget="${esc(m.id)}">${t("set.modsForget")}</button></div>`;
         })
         .join("")
     : `<p class="hint">${t("set.modsNone")}</p>`;
 }
+
+mods.addEventListener("change", async (e) => {
+  const box = e.target as HTMLInputElement;
+  const m = modules.find((x) => x.id === box.dataset.quiet);
+  if (!m) return;
+  try {
+    await invoke("set_module_quiet", { id: m.id, quiet: !box.checked });
+    m.quiet = !box.checked;
+  } catch (err) {
+    box.checked = !m.quiet;
+    say(String(err), true);
+  }
+});
 
 mods.addEventListener("click", async (e) => {
   const id = (e.target as HTMLElement).closest<HTMLElement>("[data-forget]")?.dataset.forget;

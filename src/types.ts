@@ -172,6 +172,7 @@ export interface ModuleEntry {
   id: string;
   title: string;
   forgotten: boolean;
+  quiet: boolean;
 }
 
 export interface ClockCfg {

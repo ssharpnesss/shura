@@ -162,6 +162,7 @@ const pairs: Record<string, [string, string]> = {
   ],
   "set.modsNone": ["Модулей пока нет", "No modules yet"],
   "set.modsForget": ["Забыть", "Forget"],
+  "set.modsPeek": ["Всплывать", "Pop up"],
   "set.modsSeen": ["был {n} мин назад", "{n} min ago"],
   "set.modsNever": ["не присылал с запуска", "silent since start"],
   "set.modsConfirm": [

@@ -88,9 +88,22 @@ The card leaves the capsule until the next send. The module stays in settings.
 - After the first send the module appears under "Modules" in settings, and its card goes straight into the main capsule. You can also put it in a side capsule.
 - If a module is silent for more than a minute, the card says "updated N min ago". When `ttl` runs out, the card leaves the capsule until the next send.
 - A pressed button turns pale until the module sends the card again, so you can see the click got through.
-- `peek` fires at most once every 30 seconds per module, and only when the card is turned on.
+- `peek` fires at most once every 30 seconds per module, and only when the card is turned on and the module has "Pop up" checked in settings.
 - "Forget" in settings removes the module from the list. If it sends data again, it comes back with its card turned off. To keep a module quiet, uncheck its card.
 - After shura restarts, cards stay empty until their modules send data again.
+
+## Autostart
+
+When shura starts, it runs every program in `%APPDATA%\shura\modules` and closes them when it exits. The folder appears after shura's first start. Modules run with this folder as their working directory.
+
+| File | Started with |
+|---|---|
+| `.py`, `.pyw` | `pythonw`, no console window |
+| `.exe` | itself |
+| `.cmd`, `.bat` | `cmd /c` |
+| `.ps1` | `powershell -File` |
+
+shura leaves other files alone. A module's output goes to a file with the same name and a `.log` extension, such as `ping.log`. If a module crashes, shura doesn't restart it until shura itself restarts. To turn a module off, move it out of the folder or change its extension.
 
 ## Examples
 
@@ -118,9 +131,12 @@ Python: a working example is in [examples/counter.py](examples/counter.py). It i
 python integrations/modules/examples/counter.py
 ```
 
+The second example, [examples/ping.py](examples/ping.py), checks whether sites, APIs and servers answer. It reads the addresses from `%APPDATA%\shura\ping.json`, checks them every 30 seconds and opens the capsule when something goes down or comes back. To start it with shura, copy `ping.py` into the modules folder (see "Autostart").
+
 ## Security
 
 - shura listens only on `127.0.0.1`; other computers can't reach it.
 - All module text is shown as text. HTML and scripts don't run in a card.
 - shura refuses requests from browsers, so an open website can't create a card.
+- Files in the `modules` folder run with your permissions. Only put programs you trust there.
 - There are no tokens: any program on this computer can send a card. Programs you run already have access to everything you do.

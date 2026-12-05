@@ -1,4 +1,5 @@
 pub mod audio;
+pub mod autorun;
 pub mod claude;
 pub mod clip;
 pub mod config;
@@ -143,6 +144,19 @@ fn sync_cards(sh: &Shared, cfg: &Config) {
 }
 
 #[tauri::command]
+fn set_module_quiet(id: String, quiet: bool, app: AppHandle) -> Result<(), String> {
+    let sh = app.state::<Shared>();
+    let cfg = {
+        let mut cfg = sh.cfg.lock().unwrap();
+        if !cfg.set_quiet(&id, quiet) {
+            return Ok(());
+        }
+        cfg.clone()
+    };
+    config::save(&config::default_path(), &cfg)
+}
+
+#[tauri::command]
 fn forget_module(id: String, app: AppHandle) -> Result<(), String> {
     let sh = app.state::<Shared>();
     let cfg = {
@@ -187,7 +201,7 @@ fn module_msg(app: &AppHandle, id: &str, ask: server::ModReq, r: server::Respond
                 }
                 config::Reg::Same => {}
             }
-            if sh.mods.lock().unwrap().set(id, card, now()) && cfg.shows(&format!("mod:{id}")) {
+            if sh.mods.lock().unwrap().set(id, card, now()) && cfg.shows(&format!("mod:{id}")) && cfg.peeks(id) {
                 push_peek(app, PeekReason::Module(id.into()));
             }
             r.status(200, &clicks_json(&sh, id));
@@ -923,7 +937,8 @@ pub fn run() {
             show_settings,
             answer_permission,
             module_click,
-            forget_module
+            forget_module,
+            set_module_quiet
         ])
         .setup(move |app| {
             // Connected by an older shura: add the PermissionRequest hook.
@@ -967,6 +982,7 @@ pub fn run() {
 
             let handle = app.handle().clone();
             spawn_claude(handle.clone(), port);
+            std::thread::spawn(autorun::start);
             spawn_pollers(&handle);
             spawn_updater(handle.clone());
             spawn_window_loop(handle, win);

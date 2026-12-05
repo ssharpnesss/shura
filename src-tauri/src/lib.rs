@@ -54,6 +54,7 @@ struct UiState {
     translator: bool,
     monitor_off: bool,
     shelf_actions: bool,
+    clock: config::Clock,
     update: Option<update::UpdateUi>,
     asks: Vec<permission::Ask>,
 }
@@ -287,6 +288,7 @@ async fn save_config(mut cfg: Config, app: AppHandle) -> Result<(), String> {
         ui.translator = cfg.translator;
         ui.monitor_off = cfg.monitor_off;
         ui.shelf_actions = cfg.shelf_actions;
+        ui.clock = cfg.clock.clone();
     }
     if !cfg.permission_buttons {
         release(sh.asks.lock().unwrap().drain());
@@ -757,6 +759,7 @@ pub fn run() {
     let port = cfg.port;
     let (left, right, cards) = (cfg.left.clone(), cfg.right.clone(), cfg.cards.clone());
     let (tr_on, mon_on, acts_on) = (cfg.translator, cfg.monitor_off, cfg.shelf_actions);
+    let clock = cfg.clock.clone();
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|_, _, _| {}))
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
@@ -771,6 +774,7 @@ pub fn run() {
                 translator: tr_on,
                 monitor_off: mon_on,
                 shelf_actions: acts_on,
+                clock,
                 shelf: shelf::load(&shelf::path()),
                 ..Default::default()
             }),

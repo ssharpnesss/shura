@@ -56,6 +56,21 @@
       </section>
 
       <section>
+        <h2 data-i18n="set.clock">Часы</h2>
+        <label>
+          <span data-i18n="set.clockStyle">Вид</span>
+          <select name="clock_style">
+            <option value="plain" data-i18n="set.clockPlain">обычные</option>
+            <option value="flip" data-i18n="set.clockFlip">перекидные</option>
+            <option value="led" data-i18n="set.clockLed">точечные LED</option>
+            <option value="seg" data-i18n="set.clockSeg">7-сегментные</option>
+          </select>
+        </label>
+        <label><span data-i18n="set.clockColor">Цвет</span> <input name="clock_color" type="color" /></label>
+        <label class="check"><input name="clock_h12" type="checkbox" /> <span data-i18n="set.clock12">12-часовой формат (AM/PM)</span></label>
+      </section>
+
+      <section>
         <h2 data-i18n="set.capsule">Капсула</h2>
         <label><span data-i18n="set.peek">Показывать уведомление</span> <span class="unit"><input name="peek_seconds" type="number" min="1" max="60" /> <span data-i18n="set.sec">сек</span></span></label>
         <label class="check"><input name="hide_in_fullscreen" type="checkbox" /> <span data-i18n="set.hideFs">Прятать над полноэкранными играми и видео</span></label>

@@ -19,6 +19,7 @@ interface Config {
   monitor_off: boolean;
   shelf_actions: boolean;
   permission_buttons: boolean;
+  clock: { style: string; color: string; h12: boolean };
 }
 
 /** [widget id, dictionary key for its name]; "" means an empty slot. */
@@ -75,6 +76,9 @@ async function load() {
   field("monitor_off").checked = c.monitor_off;
   field("shelf_actions").checked = c.shelf_actions;
   field("permission_buttons").checked = c.permission_buttons;
+  field("clock_style").value = c.clock.style;
+  field("clock_color").value = c.clock.color;
+  field("clock_h12").checked = c.clock.h12;
   await applyLang(c.lang);
   cardBoxes().forEach((b) => (b.checked = c.cards.includes(b.value)));
   for (const side of ["left", "right"] as const) slots(side).forEach((sel, i) => (sel.value = c[side][i] ?? ""));
@@ -123,6 +127,7 @@ form.addEventListener("submit", async (e) => {
     monitor_off: field("monitor_off").checked,
     shelf_actions: field("shelf_actions").checked,
     permission_buttons: field("permission_buttons").checked,
+    clock: { style: field("clock_style").value, color: field("clock_color").value, h12: field("clock_h12").checked },
   };
   say(t("set.saving"));
   try {

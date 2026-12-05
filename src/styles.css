@@ -759,7 +759,6 @@ button {
   font-weight: 600;
 }
 
-.p-clock { font-size: 14px; font-variant-numeric: tabular-nums; }
 .p-dim { color: var(--muted); }
 .p-hot { color: var(--amber); }
 .p-off { color: #ff5a6e; display: inline-flex; }
@@ -991,9 +990,56 @@ button {
   display: grid;
   place-content: center;
   justify-items: center;
-  gap: 4px;
+  gap: 10px;
   height: 100%;
 }
+
+/* Clock faces: color comes from --clk (settings). */
+.face { display: inline-flex; align-items: center; color: var(--clk); font-variant-numeric: tabular-nums; }
+.face .ampm { font-size: 11px; font-weight: 600; margin-right: 5px; opacity: 0.85; }
+.s-card .ampm { font-size: 16px; margin-right: 12px; }
+.f-plain.s-pod .pl { font-size: 14px; font-weight: 600; }
+.f-plain.s-card .pl { font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif; font-size: 38px; font-weight: 600; line-height: 1; }
+
+.fl {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(#26282c 50%, #1c1e21 50%);
+  font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  font-weight: 700;
+}
+.fl::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: #000; }
+.s-pod .fl { width: 13px; height: 22px; margin: 0 1px; font-size: 15px; border-radius: 3px; }
+.s-card .fl { width: 56px; height: 84px; margin: 0 3px; font-size: 66px; border-radius: 8px; }
+.fl.go { animation: fl-flip 0.5s ease-in-out; }
+@keyframes fl-flip {
+  50% { transform: perspective(200px) rotateX(90deg); }
+}
+.s-pod .fl-gap { width: 5px; }
+.s-card .fl-gap { width: 18px; }
+
+.led { display: inline-grid; grid-template-columns: repeat(5, var(--d)); grid-auto-rows: var(--d); gap: var(--g); margin: 0 var(--g); }
+.led.col { grid-template-columns: var(--d); }
+.led i { border-radius: 50%; }
+.led i.on { background: var(--clk); box-shadow: 0 0 var(--glow) var(--clk); }
+.s-pod .led { --d: 2px; --g: 1px; --glow: 2px; }
+.s-pod .led i { border-radius: 0.5px; }
+.s-card .led { --d: 7px; --g: 3px; --glow: 6px; }
+.s-card .led i:not(.on) { background: rgb(255 255 255 / 0.06); }
+
+.seg { display: inline-block; transform: skewX(-6deg); }
+.seg polygon { fill: rgb(255 255 255 / 0.06); }
+.seg polygon.on { fill: var(--clk); filter: drop-shadow(0 0 2px var(--clk)); }
+.s-pod .seg { width: 11px; height: 19px; margin: 0 1px; }
+.s-card .seg { width: 44px; height: 76px; margin: 0 5px; }
+.sc { display: inline-flex; flex-direction: column; justify-content: center; }
+.sc b { border-radius: 50%; background: var(--clk); box-shadow: 0 0 4px var(--clk); }
+.s-pod .sc { gap: 5px; margin: 0 2px; }
+.s-pod .sc b { width: 2px; height: 2px; }
+.s-card .sc { gap: 22px; margin: 0 8px; }
+.s-card .sc b { width: 7px; height: 7px; }
 
 .clips {
   display: flex;

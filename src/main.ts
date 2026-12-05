@@ -315,6 +315,7 @@ if (import.meta.env.DEV) {
       translator: true,
       monitor_off: true,
       shelf_actions: true,
+      clock: { style: "flip", color: "#ffffff", h12: false },
       update: null,
       asks: [],
       right: ["weather", "clock", "timer"],

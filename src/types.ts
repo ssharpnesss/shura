@@ -85,6 +85,7 @@ export interface State {
   translator: boolean;
   monitor_off: boolean;
   shelf_actions: boolean;
+  clock: ClockCfg;
   update: { version: string; busy: boolean; error: string | null } | null;
   asks: Ask[];
 }
@@ -140,4 +141,10 @@ export type CardId =
 export interface Peek {
   card: CardId;
   seconds: number;
+}
+
+export interface ClockCfg {
+  style: "plain" | "flip" | "led" | "seg";
+  color: string;
+  h12: boolean;
 }

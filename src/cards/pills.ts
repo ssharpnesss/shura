@@ -4,7 +4,8 @@ import { ICON } from "./icons";
 import { clock } from "./progress";
 import { speed, timerBox } from "./widgets";
 import { left } from "../timer";
-import { hm, sky } from "./wx";
+import { face } from "./face.ts";
+import { sky } from "./wx";
 
 const txt = (t: string, cls = "") => `<span class="p-txt${cls ? ` ${cls}` : ""}">${t}</span>`;
 
@@ -20,7 +21,7 @@ export const PILLS: Record<CardId, (s: State) => string> = {
       : `<span class="note">♪</span>`,
   github: (s) => `<i class="p-sq"></i>${txt(s.github.value ? t("pill.days", { n: s.github.value.current_streak }) : "—")}`,
   weather: (s) => (s.weather.value ? `${ICON[sky(s.weather.value.code)]}${txt(`${Math.round(s.weather.value.temp)}°`)}` : txt("—")),
-  clock: () => txt(hm(new Date()), "p-clock"),
+  clock: (s) => face(s.clock, new Date(), "pod"),
   volume: (s) => `${s.audio.muted ? ICON.muted : ICON.speaker}${txt(s.audio.muted ? "0%" : `${Math.round(s.audio.volume * 100)}%`)}`,
   mic: (s) =>
     `<span class="${s.audio.mic_muted ? "p-off" : ""}">${s.audio.mic_muted ? ICON.micOff : ICON.mic}</span>${s.audio.mic_users.length ? `<i class="p-dot live"></i>` : ""}`,

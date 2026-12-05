@@ -30,7 +30,33 @@ pub struct Config {
     pub monitor_off: bool,
     pub shelf_actions: bool,
     pub permission_buttons: bool,
+    pub clock: Clock,
     pub place: Option<Place>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ClockStyle {
+    Plain,
+    Flip,
+    Led,
+    Seg,
+}
+
+/// How the clock looks in its pod and card.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Clock {
+    pub style: ClockStyle,
+    /// `#rrggbb`
+    pub color: String,
+    pub h12: bool,
+}
+
+impl Default for Clock {
+    fn default() -> Self {
+        Self { style: ClockStyle::Plain, color: "#ffffff".into(), h12: false }
+    }
 }
 
 /// Coordinates of `city`, remembered so weather does not need the geocoder every time.
@@ -67,6 +93,7 @@ impl Default for Config {
             monitor_off: true,
             shelf_actions: true,
             permission_buttons: true,
+            clock: Clock::default(),
             place: None,
         }
     }
@@ -138,6 +165,10 @@ impl Config {
                     Lang::En => format!("At most {PER_SIDE} capsules per side"),
                 });
             }
+        }
+        let hex = self.clock.color.strip_prefix('#').filter(|h| h.len() == 6 && h.chars().all(|c| c.is_ascii_hexdigit()));
+        if hex.is_none() {
+            return Err(tr("Цвет часов: #rrggbb", "Clock color: #rrggbb").into());
         }
         if self.cards.is_empty() {
             return Err(tr("Оставь хотя бы одну карточку", "Keep at least one card").into());
@@ -274,6 +305,24 @@ mod tests {
         assert!(Config::default().permission_buttons);
         let old: Config = serde_json::from_str(r#"{"city":"Magas"}"#).unwrap();
         assert!(old.permission_buttons);
+    }
+
+    #[test]
+    fn clock_defaults_and_json() {
+        let old: Config = serde_json::from_str(r#"{"city":"Magas"}"#).unwrap();
+        assert_eq!(old.clock, Clock { style: ClockStyle::Plain, color: "#ffffff".into(), h12: false });
+        let c: Config = serde_json::from_str(r##"{"clock":{"style":"led","color":"#ff3b30","h12":true}}"##).unwrap();
+        assert_eq!(c.clock, Clock { style: ClockStyle::Led, color: "#ff3b30".into(), h12: true });
+        assert_eq!(serde_json::to_value(&c.clock).unwrap()["style"], "led");
+    }
+
+    #[test]
+    fn clock_color_must_be_hex() {
+        let with = |color: &str| Config { clock: Clock { color: color.into(), ..Clock::default() }, ..Config::default() };
+        assert!(with("#A1b2C3").validate().is_ok());
+        for bad in ["", "red", "#fff", "#12345g", "ff3b30", "#ff3b301"] {
+            assert!(with(bad).validate().is_err(), "{bad}");
+        }
     }
 
     #[test]

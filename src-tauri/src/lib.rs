@@ -541,6 +541,7 @@ fn spawn_claude(app: AppHandle, port: u16) {
                         push_peek(&app, p);
                     }
                 }
+                server::ClaudeMsg::Module(_, _, r) => r.status(404, ""),
                 server::ClaudeMsg::Hook(body) => {
                     let event: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
                     let pending = {

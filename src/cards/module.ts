@@ -18,8 +18,15 @@ export function modCard(m: ModView | undefined, title: string, now: number): str
   const c = m?.card;
   if (!m || !c) return `<div class="w-head"><span class="title">${esc(title)}</span></div>${empty(t("mod.wait"))}`;
   const age = now - m.at;
-  const head = `<div class="w-head"><span class="title">${c.icon ? `${esc(c.icon)} ` : ""}${esc(c.title)}</span>${
-    age > STALE ? `<span class="muted">${t("mod.ago", { n: Math.floor(age / 60) })}</span>` : ""
+  const ago = age > STALE ? `<span class="muted">${t("mod.ago", { n: Math.floor(age / 60) })}</span>` : "";
+  const buttons = c.buttons.length
+    ? `<div class="chips">${c.buttons
+        .map((b) => `<button class="chip${m.pressed.includes(b.id) ? " wait" : ""}" data-act="mod" data-arg="${esc(m.id)}/${esc(b.id)}">${esc(b.label)}</button>`)
+        .join("")}</div>`
+    : "";
+  // Buttons sit in the head row: the body below can be full with eight rows.
+  const head = `<div class="w-head m-head"><span class="title">${c.icon ? `${esc(c.icon)} ` : ""}${esc(c.title)}</span>${
+    ago || buttons ? `<div class="m-side">${ago}${buttons}</div>` : ""
   }</div>`;
   const value = c.value ? `<div class="m-value">${esc(c.value)}</div>` : "";
   const sub = c.sub ? `<div class="muted">${esc(c.sub)}</div>` : "";
@@ -28,12 +35,7 @@ export function modCard(m: ModView | undefined, title: string, now: number): str
   const rows = c.rows.length
     ? `<div class="m-rows">${c.rows.map(([k, v]) => `<span class="muted">${esc(k)}</span><span>${esc(v)}</span>`).join("")}</div>`
     : "";
-  const buttons = c.buttons.length
-    ? `<div class="chips">${c.buttons
-        .map((b) => `<button class="chip${m.pressed.includes(b.id) ? " wait" : ""}" data-act="mod" data-arg="${esc(m.id)}/${esc(b.id)}">${esc(b.label)}</button>`)
-        .join("")}</div>`
-    : "";
-  return `${head}<div class="m-body">${value}${sub}${bar}${rows}</div>${buttons}`;
+  return `${head}<div class="m-body">${value}${sub}${bar}${rows}</div>`;
 }
 
 /** Icon and short text for a pod; empty when the module has nothing live to show. */

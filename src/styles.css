@@ -825,6 +825,11 @@ button {
 .chip:hover { background: #2a2b2f; }
 
 /* Module cards */
+.m-head { align-items: center; min-width: 0; }
+.m-head .title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-side { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.m-side .chips { flex-wrap: nowrap; min-width: 0; }
+.m-side .chip { padding: 3px 10px; flex-shrink: 1; min-width: 0; }
 .m-body { display: flex; flex-direction: column; gap: 4px; margin: auto 0; min-width: 0; }
 .m-value { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .m-body .meter .bar { margin-top: 2px; }

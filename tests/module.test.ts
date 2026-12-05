@@ -33,6 +33,13 @@ test("mod_card_shows_buttons_and_pressed", () => {
   assert.doesNotMatch(html, /class="chip wait"[^>]*data-arg="btc\/up"/);
 });
 
+test("mod_card_puts_buttons_in_head", () => {
+  const rows: [string, string][] = Array.from({ length: 8 }, (_, i) => [`k${i}`, "v"]);
+  const html = modCard(view(card({ value: "7", sub: "s", rows, buttons: [{ id: "go", label: "Go" }] })), "Биржа", 100);
+  const head = html.slice(0, html.indexOf('<div class="m-body">'));
+  assert.match(head, /data-arg="btc\/go"/);
+});
+
 test("mod_card_shows_value_sub_progress_rows", () => {
   const html = modCard(view(card({ icon: "₿", value: "$97", sub: "+2%", progress: 0.5, rows: [["ETH", "$3"]] })), "Биржа", 100);
   for (const s of ["₿", "Биржа", "$97", "+2%", "width:50%", "ETH", "$3"]) assert.ok(html.includes(s), s);

@@ -88,6 +88,8 @@ export interface State {
   clock: ClockCfg;
   update: { version: string; busy: boolean; error: string | null } | null;
   asks: Ask[];
+  mods: ModView[];
+  modules: ModuleEntry[];
 }
 
 export interface Audio {
@@ -136,11 +138,40 @@ export type CardId =
   | "timer"
   | "system"
   | "network"
-  | "update";
+  | "update"
+  | `mod:${string}`;
 
 export interface Peek {
   card: CardId;
   seconds: number;
+}
+
+/** A card sent by an external module (see `integrations/modules`). */
+export interface ModCard {
+  title: string;
+  icon: string | null;
+  pill: string | null;
+  value: string | null;
+  sub: string | null;
+  progress: number | null;
+  rows: [string, string][];
+  buttons: { id: string; label: string }[];
+  peek: boolean;
+  ttl: number | null;
+}
+
+/** A module heard from since start: its card (null after DELETE), when it came, buttons pressed since. */
+export interface ModView {
+  id: string;
+  card: ModCard | null;
+  at: number;
+  pressed: string[];
+}
+
+export interface ModuleEntry {
+  id: string;
+  title: string;
+  forgotten: boolean;
 }
 
 export interface ClockCfg {

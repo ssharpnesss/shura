@@ -18,6 +18,8 @@ const pairs: Record<string, [string, string]> = {
   "card.timer": ["Таймер", "Timer"],
   "card.system": ["Система", "System"],
   "card.network": ["Сеть", "Network"],
+  "mod.wait": ["Ждём данные от модуля", "Waiting for the module"],
+  "mod.ago": ["обновлено {n} мин назад", "updated {n} min ago"],
   "island.settings": ["Настройки", "Settings"],
 
   "act.shrink": ["Уменьшить", "Shrink"],

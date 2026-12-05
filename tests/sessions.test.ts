@@ -45,3 +45,9 @@ test("asked_session_row_is_shown_even_if_not_among_last_three", () => {
 test("no_asks_no_buttons", () => {
   assert.doesNotMatch(sessions(state([sess("a", 1)], [])), /data-act="perm"/);
 });
+
+test("ask_of_missing_session_does_not_hide_next", () => {
+  const html = sessions(state([sess("b", 1)], [ask(3, "gone"), ask(4, "b")]));
+  assert.match(html, /4:Allow/);
+  assert.doesNotMatch(html, /3:Allow/);
+});

@@ -6,7 +6,7 @@ const project = (cwd: string) => cwd.split(/[\\/]/).filter(Boolean).pop() ?? cwd
 
 export function sessions(s: State): string {
   if (!s.sessions.length) return empty(t("sess.none"));
-  const ask = s.asks?.[0];
+  const ask = s.asks?.find((a) => s.sessions.some((x) => x.id === a.session));
   let shown = s.sessions.slice(-3);
   const asked = ask && s.sessions.find((x) => x.id === ask.session);
   if (asked && !shown.includes(asked)) shown = [asked, ...shown.slice(1)];

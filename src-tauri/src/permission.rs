@@ -104,8 +104,10 @@ impl<R> Pending<R> {
             Some("PreToolUse" | "PostToolUse" | "UserPromptSubmit" | "Stop" | "SessionEnd")
         );
         let (Some(session), true) = (event["session_id"].as_str(), closing) else { return Vec::new() };
+        // A closed session takes its subagents' asks with it.
+        let all = event["hook_event_name"] == "SessionEnd";
         let agent = event["agent_id"].as_str();
-        self.remove_where(|a| a.session == session && a.agent.as_deref() == agent)
+        self.remove_where(|a| a.session == session && (all || a.agent.as_deref() == agent))
     }
 
     pub fn prune(&mut self, now: i64) -> Vec<R> {
@@ -243,6 +245,15 @@ mod tests {
         assert_eq!(p.list().len(), 1);
         p.add(req("s", Some("a1")), "sub");
         assert_eq!(p.close_for(&ev("PostToolUse", "s", Some("a1"))), vec!["sub"]);
+        assert_eq!(p.list().len(), 1);
+    }
+
+    #[test]
+    fn session_end_closes_subagent_asks_too() {
+        let mut p = Pending::default();
+        p.add(req("s", Some("a1")), "sub");
+        p.add(req("t", None), "other");
+        assert_eq!(p.close_for(&ev("SessionEnd", "s", None)), vec!["sub"]);
         assert_eq!(p.list().len(), 1);
     }
 

@@ -3497,6 +3497,7 @@ name = "shura-hook"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+ "tiny_http",
 ]
 
 [[package]]

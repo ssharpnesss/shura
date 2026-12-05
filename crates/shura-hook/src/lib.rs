@@ -39,22 +39,14 @@ pub fn ask(port: u16, body: &str) -> String {
     let _ = s.set_write_timeout(Some(Duration::from_millis(300)));
     let _ = s.set_read_timeout(Some(Duration::from_secs(610)));
     let req = format!(
-        "POST /permission HTTP/1.1
-Host: 127.0.0.1
-Content-Type: application/json
-Content-Length: {}
-Connection: close
-
-{body}",
+        "POST /permission HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     );
     let mut resp = String::new();
     if s.write_all(req.as_bytes()).is_err() || s.read_to_string(&mut resp).is_err() {
         return String::new();
     }
-    match resp.split_once("
-
-") {
+    match resp.split_once("\r\n\r\n") {
         Some((head, rest)) if head.lines().next().is_some_and(|l| l.contains(" 200 ")) => rest.to_string(),
         _ => String::new(),
     }
@@ -260,20 +252,14 @@ mod tests {
     fn ask_returns_body_of_200() {
         let port = one_shot(|mut s| {
             std::thread::sleep(Duration::from_secs(1));
-            s.write_all(b"HTTP/1.1 200 OK
-Content-Length: 4
-
-allo").unwrap();
+            s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nallo").unwrap();
         });
         assert_eq!(ask(port, "{}"), "allo");
     }
 
     #[test]
     fn ask_non_200_is_empty() {
-        let port = one_shot(|mut s| s.write_all(b"HTTP/1.1 400 Bad Request
-Content-Length: 4
-
-allo").unwrap());
+        let port = one_shot(|mut s| s.write_all(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 4\r\n\r\nallo").unwrap());
         assert_eq!(ask(port, "{}"), "");
     }
 
@@ -281,6 +267,21 @@ allo").unwrap());
     fn ask_dropped_connection_is_empty() {
         let port = one_shot(drop);
         assert_eq!(ask(port, "{}"), "");
+    }
+
+    #[test]
+    fn ask_talks_to_tiny_http() {
+        let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let port = server.server_addr().to_ip().unwrap().port();
+        std::thread::spawn(move || {
+            if let Ok(Some(rq)) = server.recv_timeout(Duration::from_secs(5)) {
+                let ok = rq.url() == "/permission";
+                let _ = rq.respond(tiny_http::Response::from_string(if ok { "allo" } else { "wrong" }));
+            }
+        });
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || tx.send(ask(port, "{}")));
+        assert_eq!(rx.recv_timeout(Duration::from_secs(6)).as_deref(), Ok("allo"));
     }
 
     #[test]

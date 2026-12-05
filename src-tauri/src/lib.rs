@@ -496,6 +496,7 @@ fn spawn_claude(app: AppHandle, port: u16) {
                     }
                     apply_limits(&app, l);
                 }
+                server::ClaudeMsg::Permission(_, r) => r.reply(""),
                 server::ClaudeMsg::Hook(body) => {
                     let peek = {
                         let mut ss = sh.sessions.lock().unwrap();

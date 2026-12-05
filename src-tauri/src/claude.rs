@@ -225,6 +225,7 @@ impl Sessions {
         let (status, peek) = match event {
             "UserPromptSubmit" | "PreToolUse" | "PostToolUse" => (SessionStatus::Working, None),
             "Stop" => (SessionStatus::WaitingUser, Some(PeekReason::SessionDone(id.clone()))),
+            "PermissionRequest" => (SessionStatus::WaitingPermission, Some(PeekReason::SessionPermission(id.clone()))),
             "Notification" if v["notification_type"] == "permission_prompt" => (
                 SessionStatus::WaitingPermission,
                 Some(PeekReason::SessionPermission(id.clone())),
@@ -274,6 +275,13 @@ impl Sessions {
             _ => {}
         }
         peek
+    }
+
+    /// The user answered a permission ask in the capsule.
+    pub fn answered(&mut self, id: &str, allowed: bool) {
+        if let Some(s) = self.map.get_mut(id) {
+            s.status = if allowed { SessionStatus::Working } else { SessionStatus::WaitingUser };
+        }
     }
 
     pub fn refresh_due(&mut self) {
@@ -397,6 +405,25 @@ mod tests {
         let r = s.apply(&ev("Notification", "a", r#","notification_type":"idle_prompt""#), 160);
         assert_eq!(r, None);
         assert_eq!(s.get("a").unwrap().status, SessionStatus::WaitingUser);
+    }
+
+    #[test]
+    fn permission_request_marks_waiting_and_peeks() {
+        let mut s = Sessions::default();
+        let r = s.apply(&ev("PermissionRequest", "a", r#","tool_name":"Bash""#), 1);
+        assert_eq!(r, Some(PeekReason::SessionPermission("a".into())));
+        assert_eq!(s.get("a").unwrap().status, SessionStatus::WaitingPermission);
+    }
+
+    #[test]
+    fn answered_sets_status() {
+        let mut s = Sessions::default();
+        s.apply(&ev("PermissionRequest", "a", ""), 1);
+        s.answered("a", true);
+        assert_eq!(s.get("a").unwrap().status, SessionStatus::Working);
+        s.answered("a", false);
+        assert_eq!(s.get("a").unwrap().status, SessionStatus::WaitingUser);
+        s.answered("missing", true);
     }
 
     #[test]

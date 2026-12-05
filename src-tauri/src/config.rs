@@ -29,6 +29,7 @@ pub struct Config {
     pub translator: bool,
     pub monitor_off: bool,
     pub shelf_actions: bool,
+    pub permission_buttons: bool,
     pub place: Option<Place>,
 }
 
@@ -65,6 +66,7 @@ impl Default for Config {
             translator: true,
             monitor_off: true,
             shelf_actions: true,
+            permission_buttons: true,
             place: None,
         }
     }
@@ -265,6 +267,13 @@ mod tests {
         let c: Config = serde_json::from_str(r#"{"city":"Moscow"}"#).unwrap();
         assert!(c.translator && c.monitor_off && c.shelf_actions);
         assert_eq!(c.lang, "auto");
+    }
+
+    #[test]
+    fn permission_buttons_default_on() {
+        assert!(Config::default().permission_buttons);
+        let old: Config = serde_json::from_str(r#"{"city":"Magas"}"#).unwrap();
+        assert!(old.permission_buttons);
     }
 
     #[test]

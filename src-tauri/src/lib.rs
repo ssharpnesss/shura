@@ -22,6 +22,7 @@ use claude::{LimitAlert, Limits, PeekReason, SessionStatus, Sessions};
 use config::{Config, MaxMode};
 use media::MediaState;
 use peek::PeekQueue;
+use permission::{Choice, Pending};
 use serde::{Deserialize, Serialize};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::Mutex;
@@ -54,6 +55,7 @@ struct UiState {
     monitor_off: bool,
     shelf_actions: bool,
     update: Option<update::UpdateUi>,
+    asks: Vec<permission::Ask>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -70,6 +72,7 @@ struct Shared {
     sessions: Mutex<Sessions>,
     alert: Mutex<LimitAlert>,
     peeks: Mutex<PeekQueue>,
+    asks: Mutex<Pending<server::Responder>>,
     hit: Mutex<Vec<Hit>>,
     audio: Mutex<Option<Sender<audio::Cmd>>>,
     tray: Mutex<Option<[MenuItem<tauri::Wry>; 2]>>,
@@ -92,12 +95,29 @@ fn emit_state(app: &AppHandle) {
     let sh = app.state::<Shared>();
     let mut ui = sh.ui.lock().unwrap();
     ui.sessions = sh.sessions.lock().unwrap().list();
+    ui.asks = sh.asks.lock().unwrap().list();
     let _ = app.emit("state", ui.clone());
 }
 
 fn emit_patch<T: Serialize + Clone>(app: &AppHandle, key: &str, value: T, store: impl FnOnce(&mut UiState, T)) {
     store(&mut app.state::<Shared>().ui.lock().unwrap(), value.clone());
     let _ = app.emit("patch", serde_json::json!({ key: value }));
+}
+
+/// Releases waiting hooks with no decision: Claude Code keeps its own dialog.
+fn release(rs: Vec<server::Responder>) {
+    for r in rs {
+        r.reply("");
+    }
+}
+
+#[tauri::command]
+fn answer_permission(id: u64, choice: Choice, app: AppHandle) {
+    let sh = app.state::<Shared>();
+    let Some((ask, r)) = sh.asks.lock().unwrap().take(id) else { return };
+    r.reply(&permission::decision(choice, &ask, i18n::lang()));
+    sh.sessions.lock().unwrap().answered(&ask.session, choice != Choice::Deny);
+    emit_state(&app);
 }
 
 fn push_peek(app: &AppHandle, r: PeekReason) {
@@ -118,6 +138,7 @@ fn card_for(r: &PeekReason) -> &'static str {
 fn get_state(sh: TState<Shared>) -> UiState {
     let mut ui = sh.ui.lock().unwrap().clone();
     ui.sessions = sh.sessions.lock().unwrap().list();
+    ui.asks = sh.asks.lock().unwrap().list();
     ui
 }
 
@@ -266,6 +287,9 @@ async fn save_config(mut cfg: Config, app: AppHandle) -> Result<(), String> {
         ui.translator = cfg.translator;
         ui.monitor_off = cfg.monitor_off;
         ui.shelf_actions = cfg.shelf_actions;
+    }
+    if !cfg.permission_buttons {
+        release(sh.asks.lock().unwrap().drain());
     }
     apply_lang(&app, &cfg);
     *sh.cfg.lock().unwrap() = cfg;
@@ -496,14 +520,34 @@ fn spawn_claude(app: AppHandle, port: u16) {
                     }
                     apply_limits(&app, l);
                 }
-                server::ClaudeMsg::Permission(_, r) => r.reply(""),
+                server::ClaudeMsg::Permission(body, r) => {
+                    let ask = permission::parse(&body, now()).filter(|_| sh.cfg.lock().unwrap().permission_buttons);
+                    let Some(ask) = ask else {
+                        r.reply("");
+                        continue;
+                    };
+                    let (_, older) = sh.asks.lock().unwrap().add(ask, r);
+                    release(older);
+                    let peek = sh.sessions.lock().unwrap().apply(&body, now());
+                    if let Some(p) = peek {
+                        push_peek(&app, p);
+                    }
+                }
                 server::ClaudeMsg::Hook(body) => {
+                    let event: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
+                    let pending = {
+                        let mut asks = sh.asks.lock().unwrap();
+                        release(asks.close_for(&event));
+                        event["session_id"].as_str().is_some_and(|id| asks.has_session(id))
+                    };
                     let peek = {
                         let mut ss = sh.sessions.lock().unwrap();
                         let r = ss.apply(&body, now());
                         ss.refresh_due();
                         r
                     };
+                    // The ~6 s reminder about a dialog whose buttons are already shown.
+                    let peek = peek.filter(|_| !(pending && event["hook_event_name"] == "Notification"));
                     if let Some(r) = peek {
                         if matches!(r, PeekReason::SessionDone(_)) {
                             if let Some(w) = sh.usage_wake.lock().unwrap().as_ref() {
@@ -688,6 +732,7 @@ fn spawn_window_loop(app: AppHandle, win: WebviewWindow) {
 
             if tick % 1200 == 0 {
                 sh.sessions.lock().unwrap().prune(now());
+                release(sh.asks.lock().unwrap().prune(now()));
                 emit_state(&app);
             }
         }
@@ -731,6 +776,7 @@ pub fn run() {
             }),
             sessions: Mutex::new(Sessions::default()),
             peeks: Mutex::new(PeekQueue::default()),
+            asks: Mutex::new(Pending::default()),
             hit: Mutex::new(vec![]),
             audio: Mutex::new(None),
             tray: Mutex::new(None),
@@ -766,9 +812,14 @@ pub fn run() {
             install_update,
             get_autostart,
             set_autostart,
-            show_settings
+            show_settings,
+            answer_permission
         ])
         .setup(move |app| {
+            // Connected by an older shura: add the PermissionRequest hook.
+            std::thread::spawn(|| {
+                let _ = run_hook(&["upgrade"]);
+            });
             let win = app.get_webview_window("island").expect("island window");
             place(&win)?;
             if let Ok(hwnd) = win.hwnd() {

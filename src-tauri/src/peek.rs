@@ -37,6 +37,7 @@ fn key(r: &PeekReason) -> &str {
         PeekReason::Track => "\0track",
         PeekReason::Heat => "\0heat",
         PeekReason::Update => "\0update",
+        PeekReason::Module(id) => id,
     }
 }
 

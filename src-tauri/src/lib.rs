@@ -58,6 +58,8 @@ struct UiState {
     clock: config::Clock,
     update: Option<update::UpdateUi>,
     asks: Vec<permission::Ask>,
+    mods: Vec<module::View>,
+    modules: Vec<config::ModuleEntry>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -75,6 +77,7 @@ struct Shared {
     alert: Mutex<LimitAlert>,
     peeks: Mutex<PeekQueue>,
     asks: Mutex<Pending<server::Responder>>,
+    mods: Mutex<module::Mods>,
     hit: Mutex<Vec<Hit>>,
     audio: Mutex<Option<Sender<audio::Cmd>>>,
     tray: Mutex<Option<[MenuItem<tauri::Wry>; 2]>>,
@@ -85,7 +88,7 @@ struct Shared {
 
 #[derive(Clone, Serialize)]
 struct Peek {
-    card: &'static str,
+    card: String,
     seconds: u64,
 }
 
@@ -98,6 +101,8 @@ fn emit_state(app: &AppHandle) {
     let mut ui = sh.ui.lock().unwrap();
     ui.sessions = sh.sessions.lock().unwrap().list();
     ui.asks = sh.asks.lock().unwrap().list();
+    ui.mods = sh.mods.lock().unwrap().views();
+    ui.modules = sh.cfg.lock().unwrap().modules.clone();
     let _ = app.emit("state", ui.clone());
 }
 
@@ -122,17 +127,93 @@ fn answer_permission(id: u64, choice: Choice, app: AppHandle) {
     emit_state(&app);
 }
 
+#[tauri::command]
+fn module_click(id: String, button: String, app: AppHandle) {
+    if app.state::<Shared>().mods.lock().unwrap().click(&id, &button, now()) {
+        emit_state(&app);
+    }
+}
+
+/// Copies the card lists after the module registry changed them.
+fn sync_cards(sh: &Shared, cfg: &Config) {
+    let mut ui = sh.ui.lock().unwrap();
+    ui.left = cfg.left.clone();
+    ui.right = cfg.right.clone();
+    ui.cards = cfg.cards.clone();
+}
+
+#[tauri::command]
+fn forget_module(id: String, app: AppHandle) -> Result<(), String> {
+    let sh = app.state::<Shared>();
+    let cfg = {
+        let mut cfg = sh.cfg.lock().unwrap();
+        if !cfg.forget(&id) {
+            return Ok(());
+        }
+        cfg.clone()
+    };
+    config::save(&config::default_path(), &cfg)?;
+    sh.mods.lock().unwrap().forget(&id);
+    sync_cards(&sh, &cfg);
+    emit_state(&app);
+    Ok(())
+}
+
+fn clicks_json(sh: &Shared, id: &str) -> String {
+    serde_json::json!({ "clicks": sh.mods.lock().unwrap().take_clicks(id) }).to_string()
+}
+
+/// Answers a module request. A new card or a hidden one changes what the island shows.
+fn module_msg(app: &AppHandle, id: &str, ask: server::ModReq, r: server::Responder) {
+    let sh = app.state::<Shared>();
+    let known = sh.cfg.lock().unwrap().modules.iter().any(|m| m.id == id);
+    match ask {
+        server::ModReq::Post(body) => {
+            let card = match module::parse(&body) {
+                Ok(c) => c,
+                Err(e) => return r.status(400, &e),
+            };
+            let (reg, cfg) = {
+                let mut cfg = sh.cfg.lock().unwrap();
+                (cfg.register(id, &card.title), cfg.clone())
+            };
+            match reg {
+                config::Reg::Full => return r.status(429, "too many modules (32)"),
+                config::Reg::Changed => {
+                    if let Err(e) = config::save(&config::default_path(), &cfg) {
+                        eprintln!("shura: config not saved: {e}");
+                    }
+                    sync_cards(&sh, &cfg);
+                }
+                config::Reg::Same => {}
+            }
+            if sh.mods.lock().unwrap().set(id, card, now()) && cfg.shows(&format!("mod:{id}")) {
+                push_peek(app, PeekReason::Module(id.into()));
+            }
+            r.status(200, &clicks_json(&sh, id));
+        }
+        _ if !known => return r.status(404, "unknown module"),
+        server::ModReq::Clicks => return r.status(200, &clicks_json(&sh, id)),
+        server::ModReq::Delete => {
+            sh.mods.lock().unwrap().hide(id);
+            r.status(204, "");
+        }
+    }
+    emit_state(app);
+}
+
 fn push_peek(app: &AppHandle, r: PeekReason) {
     app.state::<Shared>().peeks.lock().unwrap().push(r);
 }
 
-fn card_for(r: &PeekReason) -> &'static str {
+fn card_for(r: &PeekReason) -> String {
     match r {
-        PeekReason::SessionDone(_) | PeekReason::SessionPermission(_) => "sessions",
-        PeekReason::Limit => "limits",
-        PeekReason::Track => "music",
-        PeekReason::Heat => "system",
-        PeekReason::Update => "update",
+        PeekReason::SessionDone(_) | PeekReason::SessionPermission(_) => "sessions".into(),
+        PeekReason::Limit => "limits".into(),
+        PeekReason::Track => "music".into(),
+        PeekReason::Heat => "system".into(),
+        PeekReason::Update => "update".into(),
+        PeekReason::Module(id) => format!("mod:{id}"),
     }
 }
 
@@ -141,6 +222,8 @@ fn get_state(sh: TState<Shared>) -> UiState {
     let mut ui = sh.ui.lock().unwrap().clone();
     ui.sessions = sh.sessions.lock().unwrap().list();
     ui.asks = sh.asks.lock().unwrap().list();
+    ui.mods = sh.mods.lock().unwrap().views();
+    ui.modules = sh.cfg.lock().unwrap().modules.clone();
     ui
 }
 
@@ -541,7 +624,10 @@ fn spawn_claude(app: AppHandle, port: u16) {
                         push_peek(&app, p);
                     }
                 }
-                server::ClaudeMsg::Module(_, _, r) => r.status(404, ""),
+                server::ClaudeMsg::Module(id, ask, r) => {
+                    module_msg(&app, &id, ask, r);
+                    continue;
+                }
                 server::ClaudeMsg::Hook(body) => {
                     let event: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
                     let pending = {
@@ -727,7 +813,11 @@ fn spawn_window_loop(app: AppHandle, win: WebviewWindow) {
                     let valid = |r: &PeekReason| match r {
                         PeekReason::SessionDone(id) => sessions.get(id).is_some_and(|s| s.status == SessionStatus::WaitingUser),
                         PeekReason::SessionPermission(id) => sessions.get(id).is_some_and(|s| s.status == SessionStatus::WaitingPermission),
-                        PeekReason::Limit | PeekReason::Track | PeekReason::Heat | PeekReason::Update => true,
+                        PeekReason::Limit
+                        | PeekReason::Track
+                        | PeekReason::Heat
+                        | PeekReason::Update
+                        | PeekReason::Module(_) => true,
                     };
                     let next = sh.peeks.lock().unwrap().pop_ready(fullscreen, valid);
                     drop(sessions);
@@ -788,6 +878,7 @@ pub fn run() {
             sessions: Mutex::new(Sessions::default()),
             peeks: Mutex::new(PeekQueue::default()),
             asks: Mutex::new(Pending::default()),
+            mods: Mutex::new(module::Mods::default()),
             hit: Mutex::new(vec![]),
             audio: Mutex::new(None),
             tray: Mutex::new(None),
@@ -824,7 +915,9 @@ pub fn run() {
             get_autostart,
             set_autostart,
             show_settings,
-            answer_permission
+            answer_permission,
+            module_click,
+            forget_module
         ])
         .setup(move |app| {
             // Connected by an older shura: add the PermissionRequest hook.

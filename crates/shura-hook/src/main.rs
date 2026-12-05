@@ -1,5 +1,5 @@
 use serde_json::Value;
-use shura_hook::{forward, is_connected, merge_settings, read_lang, read_port, remove_settings, restore_due, statusline_line};
+use shura_hook::{ask, forward, is_connected, needs_upgrade, merge_settings, read_lang, read_port, remove_settings, restore_due, statusline_line};
 use std::io::Read;
 use std::path::PathBuf;
 use std::time::SystemTime;
@@ -94,6 +94,14 @@ fn restore() -> Result<&'static str, String> {
     }
 }
 
+fn upgrade() -> Result<&'static str, String> {
+    let path = settings_path()?;
+    match read_settings(&path)? {
+        Some((_, v)) if needs_upgrade(&v) => install().map(|_| "ok"),
+        _ => Ok("ok nothing"),
+    }
+}
+
 fn finish(r: Result<&str, String>) {
     match r {
         Ok(out) => println!("{out}"),
@@ -112,11 +120,20 @@ fn main() {
             forward(read_port(), "/statusline", &body);
             println!("{}", statusline_line(&body, read_lang()));
         }
-        Some("hook") => forward(read_port(), "/hook", &stdin()),
+        Some("hook") => {
+            let body = stdin();
+            let event = serde_json::from_str::<Value>(&body).ok().and_then(|v| v["hook_event_name"].as_str().map(String::from));
+            if event.as_deref() == Some("PermissionRequest") {
+                print!("{}", ask(read_port(), &body));
+            } else {
+                forward(read_port(), "/hook", &body);
+            }
+        }
         Some("install") => finish(install()),
         Some("uninstall") => finish(uninstall(args.iter().any(|a| a == "--mark"))),
         Some("restore") => finish(restore()),
+        Some("upgrade") => finish(upgrade()),
         Some("status") => println!("{}", status()),
-        _ => eprintln!("usage: shura-hook statusline | hook | install | uninstall [--mark] | restore | status"),
+        _ => eprintln!("usage: shura-hook statusline | hook | install | uninstall [--mark] | restore | upgrade | status"),
     }
 }

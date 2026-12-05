@@ -31,6 +31,35 @@ pub fn forward(port: u16, path: &str, body: &str) {
     }
 }
 
+/// Sends a `PermissionRequest` to shura and waits for the decision.
+/// Body of a 200 answer; `""` on any failure, so Claude Code falls back to its own dialog.
+pub fn ask(port: u16, body: &str) -> String {
+    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    let Ok(mut s) = TcpStream::connect_timeout(&addr, Duration::from_millis(100)) else { return String::new() };
+    let _ = s.set_write_timeout(Some(Duration::from_millis(300)));
+    let _ = s.set_read_timeout(Some(Duration::from_secs(610)));
+    let req = format!(
+        "POST /permission HTTP/1.1
+Host: 127.0.0.1
+Content-Type: application/json
+Content-Length: {}
+Connection: close
+
+{body}",
+        body.len()
+    );
+    let mut resp = String::new();
+    if s.write_all(req.as_bytes()).is_err() || s.read_to_string(&mut resp).is_err() {
+        return String::new();
+    }
+    match resp.split_once("
+
+") {
+        Some((head, rest)) if head.lines().next().is_some_and(|l| l.contains(" 200 ")) => rest.to_string(),
+        _ => String::new(),
+    }
+}
+
 pub fn read_lang() -> &'static str {
     let file = std::env::var_os("APPDATA").and_then(|d| std::fs::read_to_string(Path::new(&d).join("shura").join("lang")).ok());
     match file.as_deref().map(str::trim) {
@@ -75,7 +104,7 @@ pub fn merge_settings(existing: Value, exe: &str) -> Value {
     if !v["hooks"].is_object() {
         v["hooks"] = json!({});
     }
-    for (event, matcher) in HOOK_EVENTS {
+    for (event, matcher, timeout) in HOOK_EVENTS {
         let mut groups: Vec<Value> = v["hooks"][event].as_array().cloned().unwrap_or_default();
         for g in groups.iter_mut() {
             if let Some(hs) = g["hooks"].as_array_mut() {
@@ -83,7 +112,7 @@ pub fn merge_settings(existing: Value, exe: &str) -> Value {
             }
         }
         groups.retain(|g| g["hooks"].as_array().is_some_and(|hs| !hs.is_empty()));
-        let mut group = json!({"hooks": [{"type": "command", "command": hook_cmd, "timeout": 2}]});
+        let mut group = json!({"hooks": [{"type": "command", "command": hook_cmd, "timeout": timeout}]});
         if let Some(m) = matcher {
             group["matcher"] = json!(m);
         }
@@ -124,19 +153,29 @@ pub fn is_connected(v: &Value) -> bool {
     remove_settings(v.clone()).1
 }
 
+/// Connected by an older shura that did not register `PermissionRequest` yet.
+pub fn needs_upgrade(v: &Value) -> bool {
+    let has_permission = v["hooks"]["PermissionRequest"].as_array().is_some_and(|groups| {
+        groups.iter().any(|g| g["hooks"].as_array().is_some_and(|hs| hs.iter().any(|h| h["command"].as_str().is_some_and(is_ours))))
+    });
+    is_connected(v) && !has_permission
+}
+
 pub const RESTORE_WINDOW: Duration = Duration::from_secs(10 * 60);
 
 pub fn restore_due(marker_age: Option<Duration>) -> bool {
     marker_age.is_some_and(|a| a < RESTORE_WINDOW)
 }
 
-const HOOK_EVENTS: [(&str, Option<&str>); 6] = [
-    ("UserPromptSubmit", None),
-    ("Stop", None),
-    ("PreToolUse", None),
-    ("PostToolUse", None),
-    ("SessionEnd", None),
-    ("Notification", Some("permission_prompt")),
+/// (event, matcher, timeout in seconds). `PermissionRequest` waits for a click, up to Claude Code's default 600 s.
+const HOOK_EVENTS: [(&str, Option<&str>, u32); 7] = [
+    ("UserPromptSubmit", None, 2),
+    ("Stop", None, 2),
+    ("PreToolUse", None, 2),
+    ("PostToolUse", None, 2),
+    ("SessionEnd", None, 2),
+    ("Notification", Some("permission_prompt"), 2),
+    ("PermissionRequest", None, 600),
 ];
 
 #[cfg(test)]
@@ -183,11 +222,73 @@ mod tests {
     }
 
     #[test]
+    fn merge_adds_permission_request_with_long_timeout() {
+        let v = merge_settings(json!({}), EXE);
+        assert_eq!(v["hooks"]["PermissionRequest"][0]["hooks"][0]["timeout"], 600);
+        assert_eq!(v["hooks"]["PreToolUse"][0]["hooks"][0]["timeout"], 2);
+    }
+
+    #[test]
+    fn needs_upgrade_only_for_old_connected_settings() {
+        let mut old = merge_settings(json!({}), EXE);
+        old["hooks"].as_object_mut().unwrap().remove("PermissionRequest");
+        assert!(needs_upgrade(&old));
+        assert!(!needs_upgrade(&merge_settings(json!({}), EXE)));
+        assert!(!needs_upgrade(&json!({})));
+    }
+
+    #[test]
+    fn ask_to_dead_port_is_empty_and_fast() {
+        let t = Instant::now();
+        assert_eq!(ask(1, "{}"), "");
+        assert!(t.elapsed() < Duration::from_secs(1));
+    }
+
+    /// One-shot server: reads the request, then runs `reply` on the stream.
+    fn one_shot(reply: impl FnOnce(std::net::TcpStream) + Send + 'static) -> u16 {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let (mut s, _) = l.accept().unwrap();
+            let _ = s.read(&mut [0u8; 4096]);
+            reply(s);
+        });
+        port
+    }
+
+    #[test]
+    fn ask_returns_body_of_200() {
+        let port = one_shot(|mut s| {
+            std::thread::sleep(Duration::from_secs(1));
+            s.write_all(b"HTTP/1.1 200 OK
+Content-Length: 4
+
+allo").unwrap();
+        });
+        assert_eq!(ask(port, "{}"), "allo");
+    }
+
+    #[test]
+    fn ask_non_200_is_empty() {
+        let port = one_shot(|mut s| s.write_all(b"HTTP/1.1 400 Bad Request
+Content-Length: 4
+
+allo").unwrap());
+        assert_eq!(ask(port, "{}"), "");
+    }
+
+    #[test]
+    fn ask_dropped_connection_is_empty() {
+        let port = one_shot(drop);
+        assert_eq!(ask(port, "{}"), "");
+    }
+
+    #[test]
     fn install_into_empty() {
         let v = merge_settings(json!({}), EXE);
         assert_eq!(v["statusLine"]["type"], "command");
         assert_eq!(v["statusLine"]["command"], format!("\"{EXE}\" statusline"));
-        for e in ["UserPromptSubmit", "Stop", "PreToolUse", "PostToolUse", "SessionEnd", "Notification"] {
+        for e in ["UserPromptSubmit", "Stop", "PreToolUse", "PostToolUse", "SessionEnd", "Notification", "PermissionRequest"] {
             assert_eq!(hook_cmds(&v, e), vec![format!("\"{EXE}\" hook")], "{e}");
         }
         assert_eq!(v["hooks"]["Notification"][0]["matcher"], "permission_prompt");

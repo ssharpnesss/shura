@@ -49,6 +49,9 @@ shura doesn't show the CPU temperature: Windows won't give it out without admin 
 ### Side capsules
 You can put up to three small capsules on each side of the main one, each with its own widget. Hover over one and it opens into a card. The main capsule holds all the widgets, and the mouse wheel flips between them. Remove the ones you don't need in settings.
 
+### Modules
+Any program can add its own card to the capsule: an exchange rate, a build status, a smart lamp. It sends JSON to `127.0.0.1`, shura draws the card, and the program gets button presses back in the response. How to write a module: [integrations/modules](integrations/modules/README.en.md).
+
 ### How it behaves
 - It never takes focus. You can keep typing while it is open.
 - Clicks next to the capsule go to the window below, so browser tabs and window title bars work as usual.
@@ -112,7 +115,7 @@ Settings are stored in `%APPDATA%\shura\config.json`.
 
 - shura gets the limits with the same request the Claude Code extension uses for its usage panel. To do that it reads the login token from `~/.claude/.credentials.json`, keeps it only in memory and sends it only to `api.anthropic.com`. This request isn't in the official documentation and may stop working one day.
 - The GitHub token comes from `gh` at start and isn't written anywhere either.
-- The local server for the hooks listens only on `127.0.0.1`.
+- The local server for hooks and modules listens only on `127.0.0.1`. It refuses module requests from browsers, so an open website can't add a card.
 - At start and every 6 hours shura downloads `latest.json` from the latest release on github.com to see whether a new version is out. If the check fails, for example because the network isn't up yet, shura tries again in 10 minutes. It downloads the new installer from GitHub only after you click "Update".
 - The clipboard history lives only in memory and is never written to disk. The shelf saves file paths in `%APPDATA%\shura\shelf.json`.
 

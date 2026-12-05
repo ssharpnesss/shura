@@ -264,8 +264,13 @@ fn get_config(sh: TState<Shared>) -> Config {
 
 #[tauri::command]
 async fn save_config(mut cfg: Config, app: AppHandle) -> Result<(), String> {
+    {
+        let sh = app.state::<Shared>();
+        let cur = sh.cfg.lock().unwrap();
+        config::keep_modules(&mut cfg, &cur);
+        cfg.place = cur.place.clone();
+    }
     cfg.validate()?;
-    cfg.place = app.state::<Shared>().cfg.lock().unwrap().place.clone();
     if cfg.coords().is_none() {
         let city = cfg.city.clone();
         // No network: save anyway, the weather poller looks the city up later.

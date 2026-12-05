@@ -31,6 +31,7 @@ pub struct Config {
     pub shelf_actions: bool,
     pub permission_buttons: bool,
     pub clock: Clock,
+    pub modules: Vec<ModuleEntry>,
     pub place: Option<Place>,
 }
 
@@ -73,6 +74,28 @@ pub const WIDGETS: [&str; 13] = [
 ];
 pub const PER_SIDE: usize = 3;
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModuleEntry {
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub forgotten: bool,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Reg {
+    Same,
+    Changed,
+    Full,
+}
+
+pub const MAX_MODULES: usize = 32;
+
+/// The module list belongs to the backend: the settings form does not send it.
+pub fn keep_modules(form: &mut Config, cur: &Config) {
+    form.modules = cur.modules.clone();
+}
+
 impl Default for Config {
     fn default() -> Self {
         Self {
@@ -94,6 +117,7 @@ impl Default for Config {
             shelf_actions: true,
             permission_buttons: true,
             clock: Clock::default(),
+            modules: Vec::new(),
             place: None,
         }
     }
@@ -129,13 +153,52 @@ pub fn load_or_create(path: &Path) -> Config {
 }
 
 impl Config {
+    /// Remembers a module on its first POST and turns its card on; a forgotten one comes back off.
+    pub fn register(&mut self, id: &str, title: &str) -> Reg {
+        if let Some(m) = self.modules.iter_mut().find(|m| m.id == id) {
+            if !m.forgotten && m.title == title {
+                return Reg::Same;
+            }
+            m.forgotten = false;
+            m.title = title.into();
+            return Reg::Changed;
+        }
+        if self.modules.len() >= MAX_MODULES {
+            return Reg::Full;
+        }
+        self.modules.push(ModuleEntry { id: id.into(), title: title.into(), forgotten: false });
+        self.cards.push(format!("mod:{id}"));
+        Reg::Changed
+    }
+
+    pub fn forget(&mut self, id: &str) -> bool {
+        let Some(m) = self.modules.iter_mut().find(|m| m.id == id) else { return false };
+        m.forgotten = true;
+        let card = format!("mod:{id}");
+        for list in [&mut self.left, &mut self.right, &mut self.cards] {
+            list.retain(|w| *w != card);
+        }
+        true
+    }
+
+    /// The card is on in the main capsule or in a side pod.
+    pub fn shows(&self, card: &str) -> bool {
+        [&self.left, &self.right, &self.cards].iter().any(|l| l.iter().any(|w| w == card))
+    }
+
+    fn known(&self, w: &str) -> bool {
+        WIDGETS.contains(&w)
+            || w.strip_prefix("mod:").is_some_and(|id| self.modules.iter().any(|m| m.id == id && !m.forgotten))
+    }
+
     pub fn coords(&self) -> Option<(f64, f64)> {
         self.place.as_ref().filter(|p| p.city == self.city.trim()).map(|p| (p.lat, p.lon))
     }
 
     pub fn clean(&mut self) {
+        let me = self.clone();
         for side in [&mut self.left, &mut self.right, &mut self.cards] {
-            side.retain(|w| WIDGETS.contains(&w.as_str()));
+            side.retain(|w| me.known(w));
         }
         if self.cards.is_empty() {
             self.cards = WIDGETS.map(String::from).to_vec();
@@ -174,7 +237,7 @@ impl Config {
             return Err(tr("Оставь хотя бы одну карточку", "Keep at least one card").into());
         }
         for list in [&self.left, &self.right, &self.cards] {
-            if let Some(w) = list.iter().find(|w| !WIDGETS.contains(&w.as_str())) {
+            if let Some(w) = list.iter().find(|w| !self.known(w)) {
                 return Err(format!("{}: {w}", tr("Неизвестный виджет", "Unknown widget")));
             }
         }
@@ -350,4 +413,76 @@ mod tests {
         c.clean();
         assert_eq!(c.lang, "auto");
     }
+    #[test]
+    fn register_adds_module_and_card() {
+        let mut c = Config::default();
+        assert_eq!(c.register("x", "X"), Reg::Changed);
+        assert_eq!(c.modules, vec![ModuleEntry { id: "x".into(), title: "X".into(), forgotten: false }]);
+        assert!(c.cards.contains(&"mod:x".to_string()));
+        assert_eq!(c.register("x", "X"), Reg::Same);
+        assert_eq!(c.register("x", "Y"), Reg::Changed);
+        assert_eq!(c.modules[0].title, "Y");
+        assert_eq!(c.cards.iter().filter(|w| *w == "mod:x").count(), 1);
+    }
+
+    #[test]
+    fn register_limit_is_32() {
+        let mut c = Config::default();
+        for i in 0..32 {
+            assert_eq!(c.register(&format!("m{i}"), "M"), Reg::Changed);
+        }
+        assert_eq!(c.register("m32", "M"), Reg::Full);
+        assert_eq!(c.register("m0", "M"), Reg::Same);
+    }
+
+    #[test]
+    fn forgotten_module_comes_back_disabled() {
+        let mut c = Config { right: vec!["mod:x".into()], ..Config::default() };
+        c.register("x", "X");
+        assert!(c.shows("mod:x"));
+        assert!(c.forget("x"));
+        assert!(!c.shows("mod:x"));
+        assert!(c.modules[0].forgotten);
+        assert_eq!(c.register("x", "X"), Reg::Changed);
+        assert!(!c.modules[0].forgotten);
+        assert!(!c.shows("mod:x"));
+        assert!(!c.forget("nope"));
+    }
+
+    #[test]
+    fn validate_accepts_known_module_cards() {
+        let mut c = Config::default();
+        c.register("x", "X");
+        assert!(Config { cards: vec!["mod:x".into()], ..c.clone() }.validate().is_ok());
+        assert!(Config { left: vec!["mod:x".into()], ..c.clone() }.validate().is_ok());
+        assert!(Config { cards: vec!["mod:y".into()], ..c.clone() }.validate().is_err());
+        c.forget("x");
+        assert!(Config { cards: vec!["mod:x".into()], ..c.clone() }.validate().is_err());
+    }
+
+    #[test]
+    fn load_keeps_module_cards() {
+        let p = tmp("mods");
+        let mut c = Config::default();
+        c.register("x", "X");
+        save(&p, &c).unwrap();
+        assert!(load_or_create(&p).cards.contains(&"mod:x".to_string()));
+    }
+
+    #[test]
+    fn old_config_without_modules_loads() {
+        let c: Config = serde_json::from_str(r#"{"city":"Kazan"}"#).unwrap();
+        assert!(c.modules.is_empty());
+    }
+
+    #[test]
+    fn save_keeps_modules_from_backend() {
+        let mut cur = Config::default();
+        cur.register("x", "X");
+        let mut form = Config { cards: vec!["mod:x".into()], ..Config::default() };
+        keep_modules(&mut form, &cur);
+        assert_eq!(form.modules, cur.modules);
+        assert!(form.validate().is_ok());
+    }
 }
+

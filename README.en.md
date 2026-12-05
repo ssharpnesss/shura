@@ -21,6 +21,7 @@ A black capsule sits at the top edge of the screen and gathers the things you us
 ### Claude Code
 - While Claude works, the capsule shows what it is doing right now: "Thinking", "Reading app.tsx", "Running a command". On the left, the shura mascot acts it out, with its own animation for each action. The line above shows the last finished action, for example "Read app.tsx, 219 lines".
 - When an answer is ready or Claude is waiting for permission, the capsule opens on the sessions card. Each session is labeled with its title, which Claude Code picks itself or you set with `/rename`. Until there is a title, you see the project folder.
+- When Claude asks for permission, say to run a command or edit a file, the sessions card shows what it wants to do, with Allow, Always and Deny buttons. You can answer in the capsule or in the terminal, and whichever answer comes first counts. Always adds the same rule as "don't ask again" in Claude Code. Multiple-choice questions and leaving plan mode have no buttons; answer those in the terminal.
 - Subscription limits: how much of the 5-hour and weekly limits is used and when they reset. When usage passes the threshold (80 % by default), the capsule warns you.
 
 ### Mascot
@@ -83,7 +84,7 @@ The first build takes a few minutes; later ones are faster.
 
 ## Connecting Claude Code
 
-Open settings (the shura tray icon, "Settings", or the gear in the open capsule) and click "Connect Claude Code". shura saves a copy of `~/.claude/settings.json` as `settings.json.bak` and adds its hooks. Your own hooks stay in place. Then restart your Claude Code sessions.
+Open settings (the shura tray icon, "Settings", or the gear in the open capsule) and click "Connect Claude Code". shura saves a copy of `~/.claude/settings.json` as `settings.json.bak` and adds its hooks. Your own hooks stay in place. Then restart your Claude Code sessions. If an older shura connected Claude Code, the new one adds the hook for permission buttons by itself at startup.
 
 The same button then becomes "Disconnect Claude Code": it removes only shura's entries from `settings.json`. If you uninstall shura through "Installed apps", the hooks are removed too. Installing a new version over the old one keeps them.
 
@@ -103,7 +104,7 @@ Everything is changed in the settings window and applies right away:
 - what to do over maximized windows: nothing, shrink to a strip, or hide;
 - start with Windows;
 - interface language: Russian, English or the same as Windows;
-- the translator, the "Turn off monitor" button and file actions on the shelf: turn them off if you don't need them.
+- the translator, the "Turn off monitor" button, file actions on the shelf and Claude Code permission buttons: turn them off if you don't need them.
 
 Settings are stored in `%APPDATA%\shura\config.json`.
 

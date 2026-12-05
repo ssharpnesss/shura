@@ -94,19 +94,23 @@ fn get(url: &str) -> Result<String, String> {
         .map_err(|_| no_network())
 }
 
-pub fn find_city(city: &str) -> Result<(f64, f64), String> {
+/// `Err` = network failure, `Ok(None)` = the geocoder does not know the city.
+pub fn find_city(city: &str) -> Result<Option<(f64, f64)>, String> {
     let geo = get(&format!(
         "https://geocoding-api.open-meteo.com/v1/search?name={}&count=1",
         urlencode(city.trim())
     ))?;
-    parse_geocode(&geo).ok_or_else(|| match lang() {
-        Lang::Ru => format!("Город «{}» не найден", city.trim()),
-        Lang::En => format!("City “{}” not found", city.trim()),
-    })
+    Ok(parse_geocode(&geo))
 }
 
-pub fn fetch(city: &str) -> Result<Weather, String> {
-    let (lat, lon) = find_city(city)?;
+pub fn not_found(city: &str) -> String {
+    match lang() {
+        Lang::Ru => format!("Город «{}» не найден", city.trim()),
+        Lang::En => format!("City “{}” not found", city.trim()),
+    }
+}
+
+pub fn fetch(lat: f64, lon: f64) -> Result<Weather, String> {
     let f = get(&format!(
         "https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,weather_code&daily=temperature_2m_min,temperature_2m_max&hourly=temperature_2m,weather_code&timezone=auto&forecast_days=2"
     ))?;

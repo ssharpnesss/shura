@@ -29,6 +29,15 @@ pub struct Config {
     pub translator: bool,
     pub monitor_off: bool,
     pub shelf_actions: bool,
+    pub place: Option<Place>,
+}
+
+/// Coordinates of `city`, remembered so weather does not need the geocoder every time.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Place {
+    pub city: String,
+    pub lat: f64,
+    pub lon: f64,
 }
 
 pub const WIDGETS: [&str; 13] = [
@@ -56,6 +65,7 @@ impl Default for Config {
             translator: true,
             monitor_off: true,
             shelf_actions: true,
+            place: None,
         }
     }
 }
@@ -90,6 +100,10 @@ pub fn load_or_create(path: &Path) -> Config {
 }
 
 impl Config {
+    pub fn coords(&self) -> Option<(f64, f64)> {
+        self.place.as_ref().filter(|p| p.city == self.city.trim()).map(|p| (p.lat, p.lon))
+    }
+
     pub fn clean(&mut self) {
         for side in [&mut self.left, &mut self.right, &mut self.cards] {
             side.retain(|w| WIDGETS.contains(&w.as_str()));
@@ -251,6 +265,25 @@ mod tests {
         let c: Config = serde_json::from_str(r#"{"city":"Moscow"}"#).unwrap();
         assert!(c.translator && c.monitor_off && c.shelf_actions);
         assert_eq!(c.lang, "auto");
+    }
+
+    #[test]
+    fn coords_only_for_current_city() {
+        let place = Some(Place { city: "Magas".into(), lat: 43.2, lon: 44.7 });
+        let c = Config { city: "Magas".into(), place: place.clone(), ..Config::default() };
+        assert_eq!(c.coords(), Some((43.2, 44.7)));
+        assert_eq!(Config { city: "Kazan".into(), place, ..Config::default() }.coords(), None);
+        assert_eq!(Config::default().coords(), None);
+    }
+
+    #[test]
+    fn place_survives_save_and_old_config_has_none() {
+        let p = tmp("place");
+        let c = Config { city: "Magas".into(), place: Some(Place { city: "Magas".into(), lat: 43.2, lon: 44.7 }), ..Config::default() };
+        save(&p, &c).unwrap();
+        assert_eq!(load_or_create(&p), c);
+        let old: Config = serde_json::from_str(r#"{"city":"Magas"}"#).unwrap();
+        assert_eq!(old.place, None);
     }
 
     #[test]

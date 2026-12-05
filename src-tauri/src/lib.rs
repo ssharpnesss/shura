@@ -239,12 +239,20 @@ fn get_config(sh: TState<Shared>) -> Config {
 }
 
 #[tauri::command]
-async fn save_config(cfg: Config, app: AppHandle) -> Result<(), String> {
+async fn save_config(mut cfg: Config, app: AppHandle) -> Result<(), String> {
     cfg.validate()?;
-    let city = cfg.city.clone();
-    tauri::async_runtime::spawn_blocking(move || weather::find_city(&city))
-        .await
-        .map_err(|e| e.to_string())??;
+    cfg.place = app.state::<Shared>().cfg.lock().unwrap().place.clone();
+    if cfg.coords().is_none() {
+        let city = cfg.city.clone();
+        // No network: save anyway, the weather poller looks the city up later.
+        if let Ok(found) = tauri::async_runtime::spawn_blocking(move || weather::find_city(&city))
+            .await
+            .map_err(|e| e.to_string())?
+        {
+            let (lat, lon) = found.ok_or_else(|| weather::not_found(&cfg.city))?;
+            cfg.place = Some(config::Place { city: cfg.city.trim().into(), lat, lon });
+        }
+    }
     config::save(&config::default_path(), &cfg)?;
     let sh = app.state::<Shared>();
     sh.alert.lock().unwrap().threshold = cfg.limit_threshold;
@@ -538,10 +546,26 @@ fn spawn_poller(
 
 fn spawn_pollers(app: &AppHandle) {
     spawn_poller(app, 15 * 60, 60, |a| {
-        let city = a.state::<Shared>().cfg.lock().unwrap().city.clone();
-        let r = weather::fetch(&city);
+        let sh = a.state::<Shared>();
+        let (city, coords) = {
+            let cfg = sh.cfg.lock().unwrap();
+            (cfg.city.clone(), cfg.coords())
+        };
+        let coords = match coords {
+            Some(c) => Ok(c),
+            None => weather::find_city(&city)
+                .and_then(|f| f.ok_or_else(|| weather::not_found(&city)))
+                .inspect(|&(lat, lon)| {
+                    let mut cfg = sh.cfg.lock().unwrap();
+                    if cfg.city == city {
+                        cfg.place = Some(config::Place { city: city.trim().into(), lat, lon });
+                        let _ = config::save(&config::default_path(), &cfg);
+                    }
+                }),
+        };
+        let r = coords.and_then(|(lat, lon)| weather::fetch(lat, lon));
         let ok = r.is_ok();
-        a.state::<Shared>().ui.lock().unwrap().weather.update(r);
+        sh.ui.lock().unwrap().weather.update(r);
         ok
     });
     spawn_poller(app, 30 * 60, 120, |a| {

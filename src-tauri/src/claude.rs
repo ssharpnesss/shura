@@ -141,7 +141,7 @@ pub fn lines(n: u64, lang: Lang) -> String {
     format!("{n} {word}")
 }
 
-fn pick(lang: Lang, ru: &'static str, en: &'static str) -> &'static str {
+pub(crate) fn pick(lang: Lang, ru: &'static str, en: &'static str) -> &'static str {
     match lang {
         Lang::Ru => ru,
         Lang::En => en,
@@ -152,7 +152,7 @@ fn thinking(lang: Lang) -> String {
     pick(lang, "Думает", "Thinking").into()
 }
 
-fn file_name(input: &Value, lang: Lang) -> String {
+pub(crate) fn file_name(input: &Value, lang: Lang) -> String {
     let p = input["file_path"].as_str().or(input["notebook_path"].as_str()).unwrap_or(pick(lang, "файл", "file"));
     p.rsplit(['\\', '/']).next().unwrap_or(p).to_string()
 }
@@ -171,7 +171,7 @@ fn doing(tool: &str, input: &Value, lang: Lang) -> (ActKind, String) {
     }
 }
 
-fn short(s: &str, max: usize) -> String {
+pub(crate) fn short(s: &str, max: usize) -> String {
     let s = s.lines().next().unwrap_or("").trim();
     if s.chars().count() <= max {
         s.to_string()

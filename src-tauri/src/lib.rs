@@ -8,6 +8,7 @@ pub mod i18n;
 pub mod media;
 pub mod net;
 pub mod peek;
+pub mod permission;
 pub mod server;
 pub mod shelf;
 pub mod sys;

@@ -6,6 +6,7 @@ pub mod convert;
 pub mod github;
 pub mod i18n;
 pub mod media;
+pub mod module;
 pub mod net;
 pub mod peek;
 pub mod permission;

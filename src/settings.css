@@ -154,3 +154,7 @@ footer {
   min-width: 0;
   padding: 6px;
 }
+
+.mods { display: grid; gap: 6px; }
+.mod { display: flex; align-items: center; gap: 10px; }
+.mod .muted { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted, #8e8e93); font-size: 12px; }

@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { setLang, t, type Lang } from "./i18n";
+import { esc } from "./cards/util";
+import type { ModuleEntry, State } from "./types";
 
 interface Config {
   city: string;
@@ -20,6 +22,7 @@ interface Config {
   shelf_actions: boolean;
   permission_buttons: boolean;
   clock: { style: string; color: string; h12: boolean };
+  modules: ModuleEntry[];
 }
 
 /** [widget id, dictionary key for its name]; "" means an empty slot. */
@@ -46,14 +49,69 @@ const field = (name: string) => form.elements.namedItem(name) as HTMLInputElemen
 const slots = (side: string) => [...form.querySelectorAll<HTMLSelectElement>(`select[data-side="${side}"]`)];
 
 const cards = document.getElementById("cards")!;
-cards.innerHTML = WIDGETS.filter(([v]) => v)
-  .map(([v, k]) => `<label class="check"><input type="checkbox" data-card value="${v}" /> <span data-i18n="${k}"></span></label>`)
-  .join("");
 const cardBoxes = () => [...cards.querySelectorAll<HTMLInputElement>("input[data-card]")];
+const mods = document.getElementById("mods")!;
+let modules: ModuleEntry[] = [];
 
-for (const sel of form.querySelectorAll("select[data-side]")) {
-  sel.innerHTML = WIDGETS.map(([v, k]) => (k ? `<option value="${v}" data-i18n="${k}"></option>` : `<option value="">—</option>`)).join("");
+/** Card checkboxes and pod lists: built-in widgets, then modules by title. Keeps what is picked. */
+function fillLists(pick: { cards: string[]; left: string[]; right: string[] }) {
+  const on = modules.filter((m) => !m.forgotten);
+  const name = ([v, k]: [string, string]) => (k ? `<span data-i18n="${k}">${t(k)}</span>` : esc(v));
+  const all: [string, string, string][] = [
+    ...WIDGETS.map(([v, k]): [string, string, string] => [v, k, name([v, k])]),
+    ...on.map((m): [string, string, string] => [`mod:${m.id}`, "", esc(m.title)]),
+  ];
+  cards.innerHTML = all
+    .filter(([v]) => v)
+    .map(([v, , label]) => `<label class="check"><input type="checkbox" data-card value="${esc(v)}" /> ${label}</label>`)
+    .join("");
+  cardBoxes().forEach((b) => (b.checked = pick.cards.includes(b.value)));
+  for (const side of ["left", "right"] as const) {
+    slots(side).forEach((sel, i) => {
+      sel.innerHTML = all
+        .map(([v, k, label]) =>
+          v ? `<option value="${esc(v)}"${k ? ` data-i18n="${k}"` : ""}>${k ? t(k) : label}</option>` : `<option value="">—</option>`,
+        )
+        .join("");
+      sel.value = pick[side][i] ?? "";
+    });
+  }
 }
+
+const picked = () => ({
+  cards: cardBoxes().filter((b) => b.checked).map((b) => b.value),
+  left: slots("left").map((s) => s.value),
+  right: slots("right").map((s) => s.value),
+});
+
+async function showMods() {
+  const seen = new Map((await invoke<State>("get_state")).mods.map((m) => [m.id, m.at]));
+  const now = Date.now() / 1000;
+  const on = modules.filter((m) => !m.forgotten);
+  mods.innerHTML = on.length
+    ? on
+        .map((m) => {
+          const at = seen.get(m.id);
+          const when = at === undefined ? t("set.modsNever") : t("set.modsSeen", { n: Math.floor((now - at) / 60) });
+          return `<div class="mod"><b>${esc(m.title)}</b><span class="muted">${esc(m.id)} · ${when}</span><button type="button" data-forget="${esc(m.id)}">${t("set.modsForget")}</button></div>`;
+        })
+        .join("")
+    : `<p class="hint">${t("set.modsNone")}</p>`;
+}
+
+mods.addEventListener("click", async (e) => {
+  const id = (e.target as HTMLElement).closest<HTMLElement>("[data-forget]")?.dataset.forget;
+  const m = modules.find((x) => x.id === id);
+  if (!m || !confirm(t("set.modsConfirm", { t: m.title }))) return;
+  try {
+    await invoke("forget_module", { id: m.id });
+    m.forgotten = true;
+    fillLists(picked());
+    await showMods();
+  } catch (err) {
+    say(String(err), true);
+  }
+});
 
 function say(text: string, error = false) {
   status.textContent = text;
@@ -80,8 +138,9 @@ async function load() {
   field("clock_color").value = c.clock.color;
   field("clock_h12").checked = c.clock.h12;
   await applyLang(c.lang);
-  cardBoxes().forEach((b) => (b.checked = c.cards.includes(b.value)));
-  for (const side of ["left", "right"] as const) slots(side).forEach((sel, i) => (sel.value = c[side][i] ?? ""));
+  modules = c.modules;
+  fillLists(c);
+  await showMods();
   field("autostart").checked = await invoke<boolean>("get_autostart");
   await showClaude();
 }
@@ -128,6 +187,8 @@ form.addEventListener("submit", async (e) => {
     shelf_actions: field("shelf_actions").checked,
     permission_buttons: field("permission_buttons").checked,
     clock: { style: field("clock_style").value, color: field("clock_color").value, h12: field("clock_h12").checked },
+    // The backend keeps its own module list; sent only to fill the type.
+    modules,
   };
   say(t("set.saving"));
   try {

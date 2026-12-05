@@ -91,8 +91,16 @@ pub enum Reg {
 
 pub const MAX_MODULES: usize = 32;
 
-/// The module list belongs to the backend: the settings form does not send it.
+/// The module list belongs to the backend. `form.modules` is what the settings form saw;
+/// a module that registered after that keeps its card on, since the form never showed it.
 pub fn keep_modules(form: &mut Config, cur: &Config) {
+    for m in cur.modules.iter().filter(|m| !m.forgotten) {
+        let card = format!("mod:{}", m.id);
+        let unseen = !form.modules.iter().any(|f| f.id == m.id && !f.forgotten);
+        if unseen && cur.cards.contains(&card) && !form.cards.contains(&card) {
+            form.cards.push(card);
+        }
+    }
     form.modules = cur.modules.clone();
 }
 
@@ -484,5 +492,23 @@ mod tests {
         assert_eq!(form.modules, cur.modules);
         assert!(form.validate().is_ok());
     }
-}
 
+    #[test]
+    fn save_keeps_new_module_card_switched_on() {
+        let form = Config::default();
+        let mut cur = form.clone();
+        cur.register("x", "X");
+        let mut form = Config { city: "Kazan".into(), ..form };
+        keep_modules(&mut form, &cur);
+        assert!(form.cards.contains(&"mod:x".to_string()));
+    }
+
+    #[test]
+    fn save_respects_unchecked_known_module() {
+        let mut cur = Config::default();
+        cur.register("x", "X");
+        let mut form = Config { modules: cur.modules.clone(), ..Config::default() };
+        keep_modules(&mut form, &cur);
+        assert!(!form.cards.contains(&"mod:x".to_string()));
+    }
+}

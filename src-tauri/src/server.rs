@@ -91,10 +91,14 @@ fn refuse(req: tiny_http::Request, code: u16, why: &str) {
     let _ = req.respond(tiny_http::Response::from_string(why).with_status_code(code));
 }
 
-/// `/module/<id>` routes. Requests sent by a web page carry `Origin` and are refused,
-/// and a JSON POST cannot leave a browser for another site without a preflight.
+/// `/module/<id>` routes. Browsers mark their requests with `Origin` or `Sec-Fetch-*`
+/// (even an `<img>` GET), and those are refused; a JSON POST cannot leave a browser
+/// for another site without a preflight.
 fn module_request(mut req: tiny_http::Request, tx: &Sender<ClaudeMsg>) {
-    if req.headers().iter().any(|h| h.field.equiv("Origin")) {
+    let browser = req.headers().iter().any(|h| {
+        h.field.equiv("Origin") || h.field.as_str().as_str().to_ascii_lowercase().starts_with("sec-fetch-")
+    });
+    if browser {
         return refuse(req, 403, "requests from web pages are not allowed");
     }
     let path = req.url()["/module/".len()..].split('?').next().unwrap_or_default().to_string();
@@ -266,5 +270,15 @@ mod tests {
         assert_eq!(code(ureq::get(&format!("http://127.0.0.1:{port}/module/btc")).call()), 404);
         assert_eq!(code(post_mod(port, "/module/btc/clicks").send_string("{}")), 404);
     }
-}
 
+    #[test]
+    fn browser_get_without_origin_is_403() {
+        let (tx, rx) = channel();
+        let port = spawn(0, tx).unwrap();
+        let url = format!("http://127.0.0.1:{port}/module/btc/clicks");
+        let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(2)).build();
+        assert_eq!(code(agent.get(&url).set("Sec-Fetch-Mode", "no-cors").call()), 403);
+        assert_eq!(code(agent.get(&url).set("Sec-Fetch-Site", "cross-site").call()), 403);
+        assert!(rx.recv_timeout(Duration::from_millis(200)).is_err());
+    }
+}

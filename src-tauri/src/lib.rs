@@ -350,10 +350,11 @@ async fn save_config(mut cfg: Config, app: AppHandle) -> Result<(), String> {
     {
         let sh = app.state::<Shared>();
         let cur = sh.cfg.lock().unwrap();
-        config::keep_modules(&mut cfg, &cur);
+        let mut check = cfg.clone();
+        config::keep_modules(&mut check, &cur);
+        check.validate()?;
         cfg.place = cur.place.clone();
     }
-    cfg.validate()?;
     if cfg.coords().is_none() {
         let city = cfg.city.clone();
         // No network: save anyway, the weather poller looks the city up later.
@@ -365,8 +366,14 @@ async fn save_config(mut cfg: Config, app: AppHandle) -> Result<(), String> {
             cfg.place = Some(config::Place { city: cfg.city.trim().into(), lat, lon });
         }
     }
-    config::save(&config::default_path(), &cfg)?;
     let sh = app.state::<Shared>();
+    {
+        // Under the lock, so a module registering during the city lookup is not lost.
+        let mut cur = sh.cfg.lock().unwrap();
+        config::keep_modules(&mut cfg, &cur);
+        config::save(&config::default_path(), &cfg)?;
+        *cur = cfg.clone();
+    }
     sh.alert.lock().unwrap().threshold = cfg.limit_threshold;
     {
         let mut ui = sh.ui.lock().unwrap();
@@ -383,7 +390,6 @@ async fn save_config(mut cfg: Config, app: AppHandle) -> Result<(), String> {
         release(sh.asks.lock().unwrap().drain());
     }
     apply_lang(&app, &cfg);
-    *sh.cfg.lock().unwrap() = cfg;
     for w in sh.wake.lock().unwrap().iter() {
         let _ = w.send(());
     }

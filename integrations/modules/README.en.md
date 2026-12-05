@@ -78,7 +78,7 @@ The card leaves the capsule until the next send. The module stays in settings.
 | `200` | card accepted, presses in the body |
 | `204` | card removed (`DELETE`) |
 | `400` | bad `id`, not JSON, body over 16 KB, not UTF-8, a field of the wrong type or over its limit; the body has a one-line reason |
-| `403` | the request has an `Origin` header, which means a web page sent it |
+| `403` | the request has an `Origin` or `Sec-Fetch-*` header, which means a browser sent it |
 | `404` | unknown path, or a module that hasn't sent anything yet |
 | `415` | a `POST` without `Content-Type: application/json` |
 | `429` | there are already 32 modules |
